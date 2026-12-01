@@ -69,3 +69,8 @@ Desktop.ini
 # DOCUMENT REVISION TRACKING
 # =====================================
 REVISI_DOKUMEN.md
+
+# =====================================
+# GRAPHIFY
+# =====================================
+/graphify-out/
