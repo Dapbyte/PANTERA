@@ -52,11 +52,16 @@ export const authService = {
   },
 
   getCurrentUser(): User | null {
+    if (!getAuthToken()) {
+      localStorage.removeItem(USER_KEY);
+      return null;
+    }
     const raw = localStorage.getItem(USER_KEY);
     if (!raw) return null;
     try {
       return JSON.parse(raw) as User;
     } catch {
+      localStorage.removeItem(USER_KEY);
       return null;
     }
   },

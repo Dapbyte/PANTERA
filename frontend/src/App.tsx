@@ -229,7 +229,20 @@ export default function App() {
   }, [clearSessionState]);
 
   useEffect(() => {
-    if (!user || typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return;
+    if (!user) {
+      if (!checkingSession && window.location.pathname !== '/') {
+        window.history.replaceState(null, '', '/');
+      }
+      const handleUnauthPopState = () => {
+        if (!authService.isAuthenticated() && window.location.pathname !== '/') {
+          window.history.replaceState(null, '', '/');
+        }
+      };
+      window.addEventListener('popstate', handleUnauthPopState);
+      return () => window.removeEventListener('popstate', handleUnauthPopState);
+    }
+
     const resolved = resolveTabFromPath(user.peran, window.location.pathname);
     if (resolved.needsCanonical) {
       window.history.replaceState(null, '', getPathForRoleTab(user.peran, resolved.tab));
@@ -244,7 +257,7 @@ export default function App() {
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [user]);
+  }, [user, checkingSession]);
 
   useEffect(() => {
     if (!authService.isAuthenticated()) {
