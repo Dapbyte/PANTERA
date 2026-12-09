@@ -63,6 +63,7 @@ class RequestMaterial extends Model
         ];
     }
 
+    /** @return BelongsTo<Proyek, $this> */
     public function proyek(): BelongsTo
     {
         return $this->belongsTo(Proyek::class, 'id_proyek', 'id_proyek');
