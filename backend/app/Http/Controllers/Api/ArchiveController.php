@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreArsipRequest;
+use App\Models\ArsipDokumen;
 use App\Models\User;
 use App\Services\ArchiveService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ArchiveController extends Controller
@@ -33,6 +35,24 @@ class ArchiveController extends Controller
         );
 
         return $this->successResponse($result, 'Daftar arsip berhasil dimuat.');
+    }
+
+    /**
+     * Mengembalikan daftar kategori arsip keuangan terbaru beserta kategori legacy yang masih ada di DB.
+     */
+    public function categories(): JsonResponse
+    {
+        $lama = ArsipDokumen::query()
+            ->whereNotIn('jenis_arsip', ArsipDokumen::JENIS_KEUANGAN)
+            ->distinct()
+            ->pluck('jenis_arsip')
+            ->values()
+            ->all();
+
+        return $this->successResponse([
+            'baru' => ArsipDokumen::JENIS_KEUANGAN,
+            'lama' => $lama,
+        ], 'Kategori arsip berhasil dimuat.');
     }
 
     /**
@@ -86,6 +106,15 @@ class ArchiveController extends Controller
             : null;
 
         $data = $arsip->toArray();
+        if ($user->isProjectManager() && is_array($data['request_material'] ?? null)) {
+            unset(
+                $data['request_material']['harga_satuan'],
+                $data['request_material']['total_harga'],
+                $data['request_material']['sumber_dana'],
+                $data['request_material']['nominal'],
+                $data['request_material']['total_nominal']
+            );
+        }
         $data['preview_url'] = $previewUrl;
         $data['file_api_url'] = $arsip->path_digital ? "/api/archive/{$id_arsip}/file" : null;
 
@@ -148,7 +177,7 @@ class ArchiveController extends Controller
             'jenis_transaksi' => ['sometimes', 'required', 'string', 'max:255'],
             'pihak_penyedia' => ['sometimes', 'required', 'string', 'max:255'],
             'judul_dokumen' => ['sometimes', 'required', 'string', 'max:255'],
-            'jenis_arsip' => ['sometimes', 'required', 'string', 'max:255'],
+            'jenis_arsip' => ['sometimes', 'required', 'string', Rule::in(ArsipDokumen::JENIS_KEUANGAN)],
             'tanggal_arsip' => ['sometimes', 'required', 'date_format:Y-m-d', 'after_or_equal:1990-01-01', 'before_or_equal:2100-12-31'],
             'tipe_penyimpanan' => ['sometimes', 'required', 'in:Fisik,Digital,Hibrida'],
             'nomor_binder' => ['sometimes', 'nullable', 'string', 'max:255'],
