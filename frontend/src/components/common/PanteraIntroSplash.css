@@ -37,7 +37,7 @@
 }
 
 .pantera-intro-layer--blue {
-  background: radial-gradient(circle at 50% 48%, #2182ff 0%, #1877f2 52%, #0f5cd2 100%);
+  background: radial-gradient(circle at 50% 48%, #346CE6 0%, #245EDF 52%, #1A48B3 100%);
   clip-path: circle(0% at 50% 50%);
   will-change: clip-path;
 }
@@ -184,7 +184,7 @@
 }
 
 .pantera-intro-layer--light .pantera-roar-arc {
-  stroke: #1877f2;
+  stroke: #245EDF;
 }
 
 .pantera-intro-layer--blue .pantera-roar-arc {
@@ -220,7 +220,7 @@
 }
 
 .pantera-intro-layer--light .pantera-antera-text {
-  color: #1877f2;
+  color: #245EDF;
 }
 
 .pantera-intro-layer--blue .pantera-antera-text {
