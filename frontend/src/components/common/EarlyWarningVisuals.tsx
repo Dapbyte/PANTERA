@@ -2,20 +2,13 @@ import React from 'react';
 import type { EarlyWarningAnalysis, EarlyWarningStatus } from '../../types/api';
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
 import { formatRupiah } from '../../lib/formatters';
+import { StatusIndicator } from '../ui/StatusIndicator';
 import { CheckCircle2, AlertTriangle, ShieldAlert } from 'lucide-react';
 
 export const EarlyWarningStatusBadge: React.FC<{ status: EarlyWarningStatus }> = ({ status }) => {
-  const tone = getEarlyWarningTone(status);
-  return (
-    <span
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${tone.badge}`}
-    >
-      {status === 'Aman' && <CheckCircle2 className="h-3 w-3" />}
-      {status === 'Waspada' && <AlertTriangle className="h-3 w-3" />}
-      {status === 'Kritis' && <ShieldAlert className="h-3 w-3" />}
-      <span>{tone.label}</span>
-    </span>
-  );
+  const tone =
+    status === 'Aman' ? 'success' : status === 'Waspada' ? 'warning' : 'danger';
+  return <StatusIndicator label={status} tone={tone} size="xs" />;
 };
 
 interface EarlyWarningStatusBannerProps {
@@ -36,7 +29,7 @@ export const EarlyWarningStatusBanner: React.FC<EarlyWarningStatusBannerProps> =
           {status === 'Waspada' && (
             <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
           )}
-          {status === 'Kritis' && <ShieldAlert className="h-5 w-5 text-rose-600 shrink-0" />}
+          {status === 'Kritis' && <ShieldAlert className="h-5 w-5 text-[#B91C1C] shrink-0" />}
           <span>
             {status === 'Aman'
               ? 'Status Early Warning: Aman — Proyek Berjalan Sesuai Kurva S'
@@ -65,9 +58,11 @@ export const EarlyWarningStatusBanner: React.FC<EarlyWarningStatusBannerProps> =
         <span>
           Estimasi Telat: <strong>{prediksi.estimasi_hari_terlambat} hari</strong>
         </span>
-        <span>
-          Estimasi Dampak Kas: <strong>{formatRupiah(prediksi.estimasi_kerugian)}</strong>
-        </span>
+        {prediksi.estimasi_kerugian !== undefined && prediksi.estimasi_kerugian !== null && (
+          <span>
+            Estimasi Dampak Kas: <strong>{formatRupiah(prediksi.estimasi_kerugian)}</strong>
+          </span>
+        )}
       </div>
 
       {faktor_penyebab.length > 0 && (
