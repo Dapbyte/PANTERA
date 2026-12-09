@@ -18,28 +18,33 @@ class KendalaService
         protected EarlyWarningService $earlyWarningService
     ) {}
 
-    // Mencatat kendala dan memicu early warning
-    // Kalau ID gaada, pake pakali laporan progres terbaru
-    // Kendala wajib nempel sama satu laporan progres
-
     /**
+     * Mencatat kendala proyek langsung tanpa mewajibkan progres fisik lebih dahulu (foto opsional).
+     *
      * @param  array<string, mixed>  $data
      * @param  array<int, UploadedFile>  $fotos
      * @return array<string, mixed>
      */
-    public function create(Proyek $proyek, array $data, ?UploadedFile $foto = null, array $fotos = []): array
-    {
-        $laporanProyek = ProgresFisik::where('id_proyek', $proyek->id_proyek);
-        $progres = isset($data['id_progres'])
-            ? $laporanProyek->find($data['id_progres'])
-            : $laporanProyek->orderByDesc('tanggal_lapor')->orderByDesc('id_progres')->first();
-
-        if (! $progres) {
-            throw ValidationException::withMessages([
-                'id_progres' => isset($data['id_progres'])
-                    ? 'Laporan progres tidak ditemukan pada proyek ini.'
-                    : 'Belum ada laporan progres pada proyek ini. Input progres fisik terlebih dahulu.',
-            ]);
+    public function create(
+        Proyek $proyek,
+        array $data,
+        ?UploadedFile $foto = null,
+        array $fotos = [],
+        ?string $defaultPenanggungJawab = null
+    ): array {
+        $progres = null;
+        if (! empty($data['id_progres'])) {
+            $progres = ProgresFisik::where('id_proyek', $proyek->id_proyek)->find($data['id_progres']);
+            if (! $progres) {
+                throw ValidationException::withMessages([
+                    'id_progres' => 'Laporan progres tidak ditemukan pada proyek ini.',
+                ]);
+            }
+        } else {
+            $progres = ProgresFisik::where('id_proyek', $proyek->id_proyek)
+                ->orderByDesc('tanggal_lapor')
+                ->orderByDesc('id_progres')
+                ->first();
         }
 
         $uploadedFiles = [];
@@ -52,7 +57,13 @@ class KendalaService
             }
         }
 
-        $kendala = DB::transaction(function () use ($progres, $data, $uploadedFiles) {
+        $penanggungJawab = trim((string) ($data['penanggung_jawab'] ?? ''));
+        if ($penanggungJawab === '') {
+            $pembuatNama = $proyek->pembuat?->nama;
+            $penanggungJawab = $defaultPenanggungJawab ?? $pembuatNama ?? 'Project Manager';
+        }
+
+        $kendala = DB::transaction(function () use ($proyek, $progres, $data, $uploadedFiles, $penanggungJawab) {
             $storedPaths = [];
             foreach ($uploadedFiles as $file) {
                 $path = $file->store('kendala', 'public');
@@ -62,25 +73,33 @@ class KendalaService
             }
 
             return KendalaLapangan::create([
-                'id_progres' => $progres->id_progres,
+                'id_proyek' => $proyek->id_proyek,
+                'id_progres' => $progres?->id_progres,
+                'judul_kendala' => trim((string) $data['judul_kendala']),
                 'tanggal_kejadian' => $data['tanggal_kejadian'] ?? now()->toDateString(),
                 'kategori_kendala' => $data['kategori_kendala'],
                 'tingkat_keparahan' => $data['tingkat_keparahan'],
                 'deskripsi_kendala' => $data['deskripsi_kendala'],
                 'estimasi_hari_tertunda' => $data['estimasi_hari_tertunda'],
                 'status_penanganan' => KendalaLapangan::STATUS_AKTIF,
+                'penanggung_jawab' => $penanggungJawab,
                 'path_foto' => $storedPaths[0] ?? null,
                 'foto_paths' => count($storedPaths) > 0 ? $storedPaths : null,
             ]);
         });
 
         return [
-            'kendala' => $kendala,
+            'kendala' => $kendala->load('proyek:id_proyek,kode_proyek,nama_proyek'),
             'early_warning' => $this->earlyWarningService->refresh($proyek),
         ];
     }
 
-    // Menandai kendala selesai
+    /**
+     * Menandai kendala selesai / Resolved.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
     public function resolve(KendalaLapangan $kendala, array $data): array
     {
         if ($kendala->status_penanganan === KendalaLapangan::STATUS_RESOLVED) {
@@ -103,10 +122,12 @@ class KendalaService
             'catatan_penyelesaian' => $data['catatan_penyelesaian'],
         ]);
 
-        $proyek = Proyek::findOrFail(ProgresFisik::findOrFail($kendala->id_progres)->id_proyek);
+        $proyekId = $kendala->id_proyek
+            ?? ($kendala->id_progres ? ProgresFisik::find($kendala->id_progres)?->id_proyek : null);
+        $proyek = Proyek::findOrFail((int) $proyekId);
 
         return [
-            'kendala' => $kendala->refresh(),
+            'kendala' => $kendala->refresh()->load('proyek:id_proyek,kode_proyek,nama_proyek'),
             'early_warning' => $this->earlyWarningService->refresh($proyek),
         ];
     }
@@ -118,10 +139,14 @@ class KendalaService
      */
     public function listForProject(Proyek $proyek, ?string $status = null): Collection
     {
-        return KendalaLapangan::whereIn(
-            'id_progres',
-            ProgresFisik::where('id_proyek', $proyek->id_proyek)->select('id_progres')
-        )
+        return KendalaLapangan::with('proyek:id_proyek,kode_proyek,nama_proyek')
+            ->where(function ($q) use ($proyek) {
+                $q->where('id_proyek', $proyek->id_proyek)
+                    ->orWhereIn(
+                        'id_progres',
+                        ProgresFisik::where('id_proyek', $proyek->id_proyek)->select('id_progres')
+                    );
+            })
             ->when($status, fn ($q) => $q->where('status_penanganan', $status))
             ->orderByDesc('tanggal_kejadian')
             ->orderByDesc('id_kendala')
