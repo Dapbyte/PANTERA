@@ -63,7 +63,7 @@ describe('EarlyWarningVisuals', () => {
 
     expect(screen.getAllByText(/Aman/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Proyek Berjalan Sesuai Kurva S/i)).toBeInTheDocument();
-    expect(container.querySelector('.bg-emerald-50\\/90')).not.toBeNull();
+    expect(container.querySelector('.border-l-emerald-600')).not.toBeNull();
   });
 
   it('renders amber theme when status is Waspada', () => {
@@ -71,8 +71,8 @@ describe('EarlyWarningVisuals', () => {
       <EarlyWarningStatusBanner analysis={makeAnalysis('Waspada')} />
     );
 
-    expect(screen.getByText(/Waspada — Terdeteksi Potensi Keterlambatan/i)).toBeInTheDocument();
-    expect(container.querySelector('.bg-amber-50\\/90')).not.toBeNull();
+    expect(screen.getByText(/Potensi Keterlambatan Terdeteksi/i)).toBeInTheDocument();
+    expect(container.querySelector('.border-l-amber-500')).not.toBeNull();
   });
 
   it('renders rose/red theme when status is Kritis', () => {
@@ -80,8 +80,8 @@ describe('EarlyWarningVisuals', () => {
       <EarlyWarningStatusBanner analysis={makeAnalysis('Kritis')} />
     );
 
-    expect(screen.getByText(/Kritis — Risiko Tinggi Penundaan Termin/i)).toBeInTheDocument();
-    expect(container.querySelector('.bg-rose-50\\/90')).not.toBeNull();
+    expect(screen.getByText(/Risiko Tinggi Penundaan Termin/i)).toBeInTheDocument();
+    expect(container.querySelector('.border-l-\\[\\#B91C1C\\]')).not.toBeNull();
   });
 
   it('hides financial dampak kas for PM view and renders non-clickable backend weather card', () => {
