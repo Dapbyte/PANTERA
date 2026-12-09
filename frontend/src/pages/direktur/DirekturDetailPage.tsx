@@ -5,12 +5,15 @@ import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatTanggal } from '../../lib/formatters';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
-import { BackButton, FieldError, SkeletonDashboard } from '../../components/ui';
+import { BackButton, FieldError, MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
+import { getMaterialApprovalProps } from '../../lib/statusMaps';
 import {
   AlertCircle,
   AlertTriangle,
+  Banknote,
   CheckCircle2,
   Clock,
+  Package,
   Receipt,
 } from 'lucide-react';
 
@@ -120,7 +123,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
       <div className="flex flex-wrap items-center gap-3">
         <BackButton onClick={onBack} title="Kembali ke Beranda" />
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1877F2] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#245EDF] tracking-tight">
             Approval Material / {pengajuan.no_request}
           </h1>
           <p className="text-xs text-gray-500">
@@ -160,41 +163,81 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
             Rincian Volume (Lapangan) &amp; Harga/Vendor (Keuangan) — {items.length} item
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[10px] font-semibold text-sky-700">
-              Status: {pengajuan.status_approval}
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <StatusIndicator {...getMaterialApprovalProps(pengajuan.status_approval)} size="xs" />
             {pengajuan.skema_pembayaran && (
-              <span className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-[10px] font-semibold text-indigo-700">
-                Skema: {pengajuan.skema_pembayaran}
-              </span>
+              <StatusIndicator label={`Skema: ${pengajuan.skema_pembayaran}`} tone="info" size="xs" />
             )}
             {pengajuan.sifat_pengajuan === 'Darurat' && (
-              <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[10px] font-semibold text-rose-600">
-                Darurat
-              </span>
+              <StatusIndicator label="Darurat" tone="danger" size="xs" />
             )}
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left">
+        {/* Mobile Item Cards */}
+        <div className="space-y-3 md:hidden">
+          {items.map((item) => {
+            const harga = item.estimasi_harga !== null ? Number(item.estimasi_harga) : null;
+            const subtotal = harga !== null ? Number(item.volume) * harga : null;
+            return (
+              <MobileEntityCard
+                key={item.id_item}
+                title={item.nama_material}
+                subtitle={
+                  <span className="inline-flex items-center gap-1.5">
+                    <Package className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span>Volume: {item.volume} {item.satuan}</span>
+                  </span>
+                }
+                meta={
+                  <span className="inline-flex items-center gap-1 font-mono text-slate-700">
+                    <Banknote className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span>{harga !== null ? formatRupiah(harga) : 'Menunggu Keuangan'}</span>
+                  </span>
+                }
+                trailing={
+                  <span className="font-mono text-xs font-bold text-slate-900">
+                    {subtotal !== null ? formatRupiah(subtotal) : '—'}
+                  </span>
+                }
+                footer={
+                  item.ketersediaan_vendor ? (
+                    <StatusIndicator label={item.vendor_nama || 'Tersedia'} tone="success" size="xs" />
+                  ) : item.vendor_pengganti ? (
+                    <StatusIndicator label={`Pengganti: ${item.vendor_pengganti}`} tone="warning" size="xs" />
+                  ) : (
+                    <StatusIndicator label="Belum diisi" tone="neutral" size="xs" />
+                  )
+                }
+              />
+            );
+          })}
+          <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-xs font-semibold text-gray-900">
+            <span>Total Harga ({items.length} item)</span>
+            <span className={`font-mono text-sm font-bold ${showOverRabWarning ? 'text-[#B91C1C]' : 'text-gray-900'}`}>
+              {pengajuan.total_estimasi !== null ? formatRupiah(pengajuan.total_estimasi) : 'Menunggu Keuangan'}
+            </span>
+          </div>
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-2xl bg-slate-50/70 p-3 md:block">
+          <table className="pantera-card-table min-w-[640px]">
             <thead>
-              <tr className="border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                <th className="py-2.5 px-4 pl-0">Material</th>
-                <th className="py-2.5 px-4">Volume</th>
-                <th className="py-2.5 px-4">Vendor</th>
-                <th className="py-2.5 px-4">Harga Satuan</th>
-                <th className="py-2.5 px-4 pr-0 text-right">Subtotal</th>
+              <tr>
+                <th className="px-4 pl-5">Material</th>
+                <th className="px-4">Volume</th>
+                <th className="px-4">Vendor</th>
+                <th className="px-4">Harga Satuan</th>
+                <th className="px-4 pr-5 text-right">Subtotal</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
+            <tbody className="text-xs text-gray-800">
               {items.map((item) => {
                 const harga = item.estimasi_harga !== null ? Number(item.estimasi_harga) : null;
                 const subtotal = harga !== null ? Number(item.volume) * harga : null;
                 return (
-                  <tr key={item.id_item} className="hover:bg-gray-50/50">
-                    <td className="py-3 px-4 pl-0 font-medium text-gray-900">
+                  <tr key={item.id_item}>
+                    <td className="py-3 px-4 pl-5 font-medium text-gray-900">
                       {item.nama_material}
                     </td>
                     <td className="py-3 px-4 font-semibold text-gray-700">
@@ -202,33 +245,29 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
                     </td>
                     <td className="py-3 px-4">
                       {item.ketersediaan_vendor ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                          {item.vendor_nama || 'Tersedia'}
-                        </span>
+                        <StatusIndicator label={item.vendor_nama || 'Tersedia'} tone="success" size="xs" />
                       ) : item.vendor_pengganti ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
-                          Pengganti: {item.vendor_pengganti}
-                        </span>
+                        <StatusIndicator label={`Pengganti: ${item.vendor_pengganti}`} tone="warning" size="xs" />
                       ) : (
-                        <span className="text-gray-400">Belum diisi</span>
+                        <StatusIndicator label="Belum diisi" tone="neutral" size="xs" />
                       )}
                     </td>
                     <td className="py-3 px-4 font-mono text-gray-700">
                       {harga !== null ? formatRupiah(harga) : 'Menunggu Keuangan'}
                     </td>
-                    <td className="py-3 px-4 pr-0 text-right font-mono font-semibold text-gray-900">
+                    <td className="py-3 px-4 pr-5 text-right font-mono font-semibold text-gray-900">
                       {subtotal !== null ? formatRupiah(subtotal) : '—'}
                     </td>
                   </tr>
                 );
               })}
-              <tr className="bg-gray-50/70 font-semibold text-gray-900">
-                <td colSpan={4} className="py-3.5 px-4 pl-4 text-xs font-semibold">
+              <tr className="font-semibold text-gray-900">
+                <td colSpan={4} className="py-3.5 px-4 pl-5 text-xs font-semibold">
                   Total Harga Pengajuan ({items.length} item)
                 </td>
                 <td
-                  className={`py-3.5 px-4 pr-4 text-right font-mono text-sm font-bold ${
-                    showOverRabWarning ? 'text-rose-600' : 'text-gray-900'
+                  className={`py-3.5 px-4 pr-5 text-right font-mono text-sm font-bold ${
+                    showOverRabWarning ? 'text-[#B91C1C]' : 'text-gray-900'
                   }`}
                 >
                   {pengajuan.total_estimasi !== null
@@ -277,7 +316,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
               <span className="font-medium text-gray-400">Sisa Pagu RAB</span>
               <span
                 className={`text-sm font-bold ${
-                  showOverRabWarning ? 'text-rose-600' : 'text-[#1877F2]'
+                  showOverRabWarning ? 'text-rose-600' : 'text-[#245EDF]'
                 }`}
               >
                 {formatRupiah(sisaPagu)}
@@ -301,7 +340,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
             {pengajuan.riwayat_revisi && pengajuan.riwayat_revisi.length > 0 && (
               <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-2">
                 <div className="flex items-center gap-1.5 font-bold text-gray-700">
-                  <Clock className="h-3.5 w-3.5 text-[#1877F2]" />
+                  <Clock className="h-3.5 w-3.5 text-[#245EDF]" />
                   <span>Riwayat Alur &amp; Revisi</span>
                 </div>
                 <div className="space-y-1.5">
@@ -337,7 +376,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
                 className={`w-full rounded-xl border p-3 text-xs text-gray-800 placeholder-gray-400 focus:outline-none ${
                   alasanError
                     ? 'border-rose-400 bg-rose-50/40'
-                    : 'border-gray-200 focus:border-[#1877F2]'
+                    : 'border-gray-200 focus:border-[#245EDF]'
                 }`}
               />
               <FieldError message={alasanError} />
@@ -361,7 +400,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleDecision('Disetujui')}
-                  className="flex items-center gap-2 rounded-full bg-[#1877F2] px-7 py-2.5 text-xs font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60"
+                  className="flex items-center gap-2 rounded-full bg-[#245EDF] px-7 py-2.5 text-xs font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>{submitting ? 'Memproses…' : 'Setujui & Terbitkan PO'}</span>
