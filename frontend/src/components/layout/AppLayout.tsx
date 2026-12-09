@@ -32,9 +32,10 @@ interface AppLayoutProps {
 }
 
 const roleTitleMap: Record<UserRole, string> = {
+  Administrator: 'Administrator',
   Direktur: 'Direktur',
-  SekretarisKeuangan: 'Sekretaris & Keuangan',
-  AdminLapangan: 'Admin Lapangan',
+  Keuangan: 'Keuangan',
+  ProjectManager: 'Project Manager',
 };
 
 function getInitials(nama: string): string {
@@ -52,7 +53,7 @@ export const AppLayout = ({
   children,
 }: AppLayoutProps) => {
   const role = user.peran;
-  const isAdminLapangan = role === 'AdminLapangan';
+  const isProjectManager = role === 'ProjectManager';
   const roleTitle = roleTitleMap[role] ?? role;
   const initials = getInitials(user.nama);
   const { badges } = useRealtimeSync();
@@ -72,41 +73,41 @@ export const AppLayout = ({
   };
 
   const menuItems: { tab: ActiveTab; label: string; icon: typeof Home; show: boolean }[] = [
-    { tab: 'beranda', label: 'Beranda', icon: Home, show: true },
-    { tab: 'proyek', label: 'Proyek & RAB', icon: FolderKanban, show: role === 'Direktur' },
+    { tab: 'beranda', label: 'Beranda', icon: Home, show: role !== 'Administrator' },
+    { tab: 'proyek', label: 'Pemantauan Proyek', icon: FolderKanban, show: role === 'Direktur' },
     {
       tab: 'termin',
-      label: 'Pemantauan Proyek',
+      label: 'Keuangan & Termin',
       icon: ClipboardList,
-      show: role === 'SekretarisKeuangan',
+      show: role === 'Keuangan',
     },
-    { tab: 'kendala', label: 'Kendala Proyek', icon: AlertTriangle, show: isAdminLapangan },
-    { tab: 'arsip', label: 'Arsip', icon: Archive, show: true },
+    { tab: 'kendala', label: 'Kendala Proyek', icon: AlertTriangle, show: isProjectManager },
+    { tab: 'arsip', label: 'Arsip Keuangan', icon: Archive, show: role !== 'Administrator' },
     {
       tab: 'contact',
       label: 'Kredit & Dinas',
       icon: Landmark,
-      show: role === 'SekretarisKeuangan',
+      show: role === 'Keuangan',
     },
-    { tab: 'users', label: 'Pengguna', icon: Users, show: role === 'Direktur' },
+    { tab: 'users', label: 'Kelola Akun', icon: Users, show: role === 'Administrator' },
   ];
 
   const desktopMenu = menuItems.filter((item) => item.show);
-  const mobileMenu: { tab: ActiveTab; label: string; icon: typeof Home }[] = [
-    { tab: 'beranda', label: 'Beranda', icon: Home },
-    ...(role === 'Direktur'
-      ? [
-          { tab: 'proyek' as ActiveTab, label: 'Proyek', icon: FolderKanban },
-          { tab: 'users' as ActiveTab, label: 'Pengguna', icon: Users },
-        ]
-      : role === 'SekretarisKeuangan'
-        ? [{ tab: 'termin' as ActiveTab, label: 'Proyek', icon: ClipboardList }]
-        : [{ tab: 'kendala' as ActiveTab, label: 'Kendala', icon: AlertTriangle }]),
-    { tab: 'arsip', label: 'Arsip', icon: Archive },
-    ...(role === 'SekretarisKeuangan'
-      ? [{ tab: 'contact' as ActiveTab, label: 'Bank', icon: Landmark }]
-      : []),
-  ];
+  const mobileMenu: { tab: ActiveTab; label: string; icon: typeof Home }[] =
+    role === 'Administrator'
+      ? [{ tab: 'users', label: 'Akun', icon: Users }]
+      : [
+          { tab: 'beranda', label: 'Beranda', icon: Home },
+          ...(role === 'Direktur'
+            ? [{ tab: 'proyek' as ActiveTab, label: 'Proyek', icon: FolderKanban }]
+            : role === 'Keuangan'
+              ? [{ tab: 'termin' as ActiveTab, label: 'Keuangan', icon: ClipboardList }]
+              : [{ tab: 'kendala' as ActiveTab, label: 'Kendala', icon: AlertTriangle }]),
+          { tab: 'arsip', label: 'Arsip', icon: Archive },
+          ...(role === 'Keuangan'
+            ? [{ tab: 'contact' as ActiveTab, label: 'Bank', icon: Landmark }]
+            : []),
+        ];
 
   const hasBadge = (tab: ActiveTab) =>
     tab !== currentTab && Boolean(badges[tab as NotificationModule]);
@@ -114,7 +115,7 @@ export const AppLayout = ({
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] font-sans text-gray-800 md:flex-row">
       {/* ============================= Mobile Header ============================= */}
-      <header className="sticky top-0 z-40 bg-[#1877F2] text-white shadow-md md:hidden">
+      <header className="sticky top-0 z-40 bg-[#245EDF] text-white shadow-md md:hidden">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <PanteraLogo variant="light" showText className="h-7 w-7" />
 
@@ -123,7 +124,7 @@ export const AppLayout = ({
               <div className="truncate text-xs font-semibold">{user.nama}</div>
               <div className="truncate text-[10px] text-white/75">{roleTitle}</div>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#1877F2] shadow ring-2 ring-white/30">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#245EDF] shadow ring-2 ring-white/30">
               {initials}
             </div>
             <button
@@ -140,14 +141,14 @@ export const AppLayout = ({
       </header>
 
       {/* ============================== Desktop Sidebar ========================== */}
-      <aside className="hidden w-64 shrink-0 flex-col bg-[#1877F2] text-white shadow-xl md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto scrollbar-thin">
+      <aside className="hidden w-64 shrink-0 flex-col bg-[#245EDF] text-white shadow-xl md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto scrollbar-thin">
         <div className="p-6 pb-2">
           <div className="mb-7 flex items-center gap-2">
             <PanteraLogo variant="light" showText className="h-8 w-8" />
           </div>
 
           <div className="mb-7 flex items-center gap-3 pl-1">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-[#1877F2] shadow-sm ring-2 ring-white/30">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-[#245EDF] shadow-sm ring-2 ring-white/30">
               {initials}
             </div>
             <div className="min-w-0 overflow-hidden">
@@ -220,7 +221,7 @@ export const AppLayout = ({
               onClick={() => onSelectTab(item.tab)}
               className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 ${
                 active
-                  ? 'bg-blue-50 font-semibold text-[#1877F2]'
+                  ? 'bg-blue-50 font-semibold text-[#245EDF]'
                   : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
               }`}
             >
