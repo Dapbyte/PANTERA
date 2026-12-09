@@ -53,7 +53,7 @@ export const CurrencyInput: React.FC<CurrencyInputProps> = ({
       className={`w-full rounded-xl border px-3 py-2 font-mono text-xs transition focus:outline-none ${
         hasError
           ? 'border-rose-400 bg-rose-50/40 text-rose-700 focus:border-rose-500'
-          : 'border-gray-200 bg-slate-50 text-gray-800 focus:border-[#1877F2] focus:bg-white'
+          : 'border-gray-200 bg-slate-50 text-gray-800 focus:border-[#245EDF] focus:bg-white'
       } ${disabled ? 'opacity-60 cursor-not-allowed' : ''} ${className}`}
     />
   );
