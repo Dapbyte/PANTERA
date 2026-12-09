@@ -34,8 +34,8 @@ export const CustomCheckbox: React.FC<CustomCheckboxProps> = ({
     <span
       className={`flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border-2 transition ${
         checked
-          ? 'border-[#1877F2] bg-[#1877F2] text-white shadow-xs'
-          : 'border-gray-300 bg-white hover:border-[#1877F2]'
+          ? 'border-[#245EDF] bg-[#245EDF] text-white shadow-xs'
+          : 'border-gray-300 bg-white hover:border-[#245EDF]'
       }`}
     >
       {checked && <Check className="h-3 w-3 stroke-[3]" />}
