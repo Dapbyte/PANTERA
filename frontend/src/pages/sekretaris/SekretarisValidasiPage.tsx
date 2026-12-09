@@ -186,7 +186,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
         message:
           keputusan === 'Setuju'
             ? 'Harga & vendor disimpan. Pengajuan diteruskan ke Direktur.'
-            : 'Pengajuan dikembalikan ke Admin Lapangan untuk revisi.',
+            : 'Pengajuan dikembalikan ke Project Manager untuk revisi.',
       });
       await queryClient.invalidateQueries({ queryKey: ['material-requests'] });
       await triggerSyncNow();
@@ -203,7 +203,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
       <div className="flex items-center gap-3">
         <BackButton onClick={onBack} title="Kembali ke Beranda" />
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1877F2] tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#245EDF] tracking-tight">
             Review Harga, Vendor &amp; RAB / {pengajuan.no_request}
           </h1>
           <p className="text-xs text-gray-500">
@@ -256,7 +256,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
       <div className="space-y-6 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm md:p-8">
         {pengajuan.catatan_lapangan && (
           <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3.5 text-xs text-gray-700">
-            <span className="font-bold text-[#1877F2]">Catatan Admin Lapangan: </span>
+            <span className="font-bold text-[#245EDF]">Catatan Project Manager: </span>
             {pengajuan.catatan_lapangan}
           </div>
         )}
@@ -282,7 +282,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                       <div className="text-sm font-bold text-gray-900">{item.nama_material}</div>
                       <div className="text-[11px] text-gray-600">
                         Volume diajukan:{' '}
-                        <strong className="text-[#1877F2]">
+                        <strong className="text-[#245EDF]">
                           {item.volume} {item.satuan}
                         </strong>
                       </div>
@@ -354,7 +354,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                             setFieldErrors((p) => ({ ...p, [`vendor_${item.id_item}`]: undefined }));
                           }}
                           placeholder="Misal: PT Semen Nusantara"
-                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs focus:border-[#1877F2] focus:outline-none disabled:opacity-60"
+                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs focus:border-[#245EDF] focus:outline-none disabled:opacity-60"
                         />
                       ) : (
                         <input
@@ -366,7 +366,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                             setFieldErrors((p) => ({ ...p, [`vendor_${item.id_item}`]: undefined }));
                           }}
                           placeholder="Isi nama supplier pengganti..."
-                          className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs focus:border-[#1877F2] focus:outline-none disabled:opacity-60"
+                          className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs focus:border-[#245EDF] focus:outline-none disabled:opacity-60"
                         />
                       )}
                       <FieldError message={fieldErrors[`vendor_${item.id_item}`]} />
@@ -410,9 +410,9 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                     aria-pressed={skema === opt}
                     disabled={!canReview}
                     onClick={() => setSkema(opt)}
-                    className={`rounded-xl border px-4 py-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]/40 ${
+                    className={`rounded-xl border px-4 py-2.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245EDF]/40 ${
                       skema === opt
-                        ? 'border-[#1877F2] bg-[#1877F2] text-white shadow-sm'
+                        ? 'border-[#245EDF] bg-[#245EDF] text-white shadow-sm'
                         : 'border-gray-200 bg-slate-50 text-gray-700 hover:bg-gray-100'
                     }`}
                   >
@@ -425,7 +425,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
             {pengajuan.riwayat_revisi && pengajuan.riwayat_revisi.length > 0 && (
               <div className="rounded-xl border border-gray-200 bg-slate-50 p-3 space-y-2">
                 <div className="flex items-center gap-1.5 font-bold text-gray-700">
-                  <Clock className="h-3.5 w-3.5 text-[#1877F2]" />
+                  <Clock className="h-3.5 w-3.5 text-[#245EDF]" />
                   <span>Riwayat Pengajuan &amp; Revisi</span>
                 </div>
                 <div className="space-y-1.5">
@@ -456,12 +456,12 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                   setCatatan(e.target.value);
                   setFieldErrors((p) => ({ ...p, catatan: undefined }));
                 }}
-                placeholder="Tuliskan catatan survei vendor/harga atau alasan meminta revisi ke Admin Lapangan..."
+                placeholder="Tuliskan catatan survei vendor/harga atau alasan meminta revisi ke Project Manager..."
                 rows={3}
                 className={`w-full rounded-xl border p-3 focus:outline-none ${
                   fieldErrors.catatan
                     ? 'border-rose-400 bg-rose-50/40'
-                    : 'border-gray-200 focus:border-[#1877F2]'
+                    : 'border-gray-200 focus:border-[#245EDF]'
                 }`}
               />
               <FieldError message={fieldErrors.catatan} />
@@ -479,7 +479,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleSubmitDecision('Setuju')}
-                  className="flex items-center gap-2 rounded-full bg-[#1877F2] px-6 py-2.5 text-xs font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60"
+                  className="flex items-center gap-2 rounded-full bg-[#245EDF] px-6 py-2.5 text-xs font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   <span>{submitting ? 'Memproses…' : 'Setujui & Teruskan ke Direktur'}</span>
