@@ -9,9 +9,10 @@ interface LoginPageProps {
 }
 
 const demoHints = [
+  { role: 'Administrator', email: 'admin@pantera.id', password: 'password123' },
   { role: 'Direktur', email: 'direktur@pantera.id', password: 'password123' },
-  { role: 'Sekretaris & Keuangan', email: 'keuangan@pantera.id', password: 'password123' },
-  { role: 'Admin Lapangan', email: 'lapangan@pantera.id', password: 'password123' },
+  { role: 'Keuangan', email: 'keuangan@pantera.id', password: 'password123' },
+  { role: 'Project Manager', email: 'pm@pantera.id', password: 'password123' },
 ];
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
@@ -62,7 +63,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-gradient-to-br from-[#0F5CD2] via-[#1877F2] to-[#3B8EF7] font-sans">
+    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-gradient-to-br from-[#1A48B3] via-[#245EDF] to-[#3B72EA] font-sans">
       {/* Soft ambient highlights on Brand Blue canvas */}
       <div
         aria-hidden="true"
@@ -140,7 +141,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   className={`w-full rounded-full border bg-slate-50/70 px-5 py-3 text-sm text-slate-800 transition placeholder:text-slate-400 focus:bg-white focus:outline-none ${
                     fieldErrors.email
                       ? 'border-rose-400 focus:border-rose-500'
-                      : 'border-slate-200 focus:border-[#1877F2]'
+                      : 'border-slate-200 focus:border-[#245EDF]'
                   }`}
                   placeholder="Email Perusahaan (nama@pantera.id)"
                   autoComplete="email"
@@ -167,7 +168,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                     className={`w-full rounded-full border bg-slate-50/70 px-5 py-3 pr-12 text-sm text-slate-800 transition placeholder:text-slate-400 focus:bg-white focus:outline-none ${
                       fieldErrors.password
                         ? 'border-rose-400 focus:border-rose-500'
-                        : 'border-slate-200 focus:border-[#1877F2]'
+                        : 'border-slate-200 focus:border-[#245EDF]'
                     }`}
                     placeholder="Password"
                     autoComplete="current-password"
@@ -199,7 +200,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1877F2] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-[#0F5CD2] disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#245EDF] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-[#1A48B3] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading ? (
                   <>
@@ -229,7 +230,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   key={hint.email}
                   type="button"
                   onClick={() => fillCredentials(hint)}
-                  className="flex w-full items-center justify-between gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-4 py-2.5 text-left text-[11px] text-slate-600 transition hover:border-[#1877F2]/40 hover:bg-blue-50/60 hover:text-slate-900"
+                  className="flex w-full items-center justify-between gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-4 py-2.5 text-left text-[11px] text-slate-600 transition hover:border-[#245EDF]/40 hover:bg-blue-50/60 hover:text-slate-900"
                 >
                   <span className="truncate font-semibold text-slate-700">{hint.role}</span>
                   <span className="shrink-0 font-mono text-slate-400">{hint.email}</span>
@@ -238,7 +239,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             </div>
 
             <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-400">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#1877F2]" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
               <span>Akses internal terbatas — PT. Djasipa Mitra Perkasa</span>
             </div>
           </div>
