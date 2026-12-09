@@ -12,6 +12,14 @@ class ArsipDokumen extends Model
 {
     use HasFactory;
 
+    public const JENIS_KEUANGAN = [
+        'Nota',
+        'Kwitansi',
+        'Invoice',
+        'Bukti Pembayaran',
+        'Faktur',
+    ];
+
     protected $table = 'arsip_dokumen';
 
     protected $primaryKey = 'id_arsip';
