@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { DESKTOP_SPRING, useIsDesktop } from '../lib/motionPresets';
 import {
   AlertCircle,
   AlertTriangle,
@@ -19,6 +21,7 @@ interface ActiveToast extends ToastOptions {
 }
 
 export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isDesktop = useIsDesktop();
   const [confirmState, setConfirmState] = useState<{
     options: ConfirmOptions;
     resolve: (val: boolean) => void;
@@ -112,17 +115,27 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       {children}
 
       {/* Custom Confirmation Modal (GLB-10 & GLB-11) */}
-      {confirmState && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => closeConfirm(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {confirmState && (
+          <motion.div
+            key="confirm-backdrop"
+            initial={isDesktop ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            exit={isDesktop ? { opacity: 0 } : undefined}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => closeConfirm(false)}
           >
+            <motion.div
+              initial={isDesktop ? { opacity: 0, scale: 0.94, y: 12 } : false}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.95, y: 8 } : undefined}
+              transition={DESKTOP_SPRING}
+              className="w-full max-w-lg space-y-5 rounded-3xl bg-white p-6 shadow-2xl sm:p-8"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 <div
@@ -168,9 +181,10 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 {confirmState.options.confirmLabel ?? 'Ya, Lanjutkan'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Custom Prompt Modal (pengganti window.prompt) */}
       {promptState && (
