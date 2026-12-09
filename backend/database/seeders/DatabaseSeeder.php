@@ -10,16 +10,37 @@ use Illuminate\Support\Facades\Hash;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Seed data awal sistem PANTERA untuk 3 akun utama & daftar mitra bank.
+     * Seed data awal sistem PANTERA untuk 4 akun peran & daftar mitra bank.
      */
     public function run(): void
     {
-        // 1. Akun Direktur
+        $initialPassword = (string) env('PANTERA_ADMIN_INITIAL_PASSWORD', '');
+        if ($initialPassword === '') {
+            if (app()->isProduction()) {
+                throw new \RuntimeException('PANTERA_ADMIN_INITIAL_PASSWORD wajib diset pada environment production.');
+            }
+            $initialPassword = 'password123';
+        }
+
+        // 1. Akun Administrator (CRUD Pengguna Eksklusif)
+        User::updateOrCreate(
+            ['email' => 'admin@pantera.id'],
+            [
+                'nama' => 'Administrator Sistem',
+                'password_hash' => Hash::make($initialPassword),
+                'peran' => 'Administrator',
+                'status_aktif' => true,
+                'must_change_password' => false,
+                'divisi' => 'TI & Administrasi Sistem',
+            ]
+        );
+
+        // 2. Akun Direktur (Monitoring & Approval)
         User::updateOrCreate(
             ['email' => 'direktur@pantera.id'],
             [
                 'nama' => 'Daniel Sipahutar',
-                'password_hash' => Hash::make('password123'),
+                'password_hash' => Hash::make($initialPassword),
                 'peran' => 'Direktur',
                 'status_aktif' => true,
                 'must_change_password' => false,
@@ -27,26 +48,26 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 2. Akun Sekretaris / Keuangan
+        // 3. Akun Keuangan (Manajemen Finansial Proyek, Material, Termin, Kredit, Arsip)
         User::updateOrCreate(
             ['email' => 'keuangan@pantera.id'],
             [
                 'nama' => 'Rita',
-                'password_hash' => Hash::make('password123'),
-                'peran' => 'SekretarisKeuangan',
+                'password_hash' => Hash::make($initialPassword),
+                'peran' => 'Keuangan',
                 'status_aktif' => true,
                 'must_change_password' => false,
-                'divisi' => 'Keuangan & Administrasi',
+                'divisi' => 'Keuangan',
             ]
         );
 
-        // 3. Akun Admin Lapangan
+        // 4. Akun Project Manager (Buat Proyek Non-Finansial & Input Operasional dari WhatsApp)
         User::updateOrCreate(
-            ['email' => 'lapangan@pantera.id'],
+            ['email' => 'pm@pantera.id'],
             [
                 'nama' => 'Odd Dellarobia',
-                'password_hash' => Hash::make('password123'),
-                'peran' => 'AdminLapangan',
+                'password_hash' => Hash::make($initialPassword),
+                'peran' => 'ProjectManager',
                 'status_aktif' => true,
                 'must_change_password' => false,
                 'lokasi_tugas' => 'Proyek Konstruksi Lapangan',
@@ -54,7 +75,7 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        // 4. Mitra Perbankan Kredit Konstruksi default (KEU-07)
+        // 5. Mitra Perbankan Kredit Konstruksi default
         $defaultBanks = [
             'Bank BNI',
             'Bank BCA',
