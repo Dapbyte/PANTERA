@@ -16,32 +16,30 @@ beforeEach(function () {
     Storage::fake('public');
 });
 
-test('pengguna dapat mencatat arsip hibrida dengan koordinat fisik dan file digital (UC-11)', function () {
-    $lapangan = User::where('email', 'lapangan@pantera.id')->first();
-    Sanctum::actingAs($lapangan);
-
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
+test('Keuangan dapat mencatat arsip hibrida dan PM serta Direktur dapat membaca/mengunduh (UC-11)', function () {
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    $keuangan = User::where('email', 'keuangan@pantera.id')->first();
     $proyek = Proyek::create([
-        'id_pembuat' => $direktur->id_pengguna,
+        'id_pembuat' => $pm->id_pengguna,
         'kode_proyek' => 'P001',
         'nama_proyek' => 'Proyek Gedung Serbaguna',
         'dinas_pemberi_kerja' => 'Dinas Perkim',
+        'lokasi' => 'Surabaya',
         'nilai_kontrak' => 500000000.00,
         'tanggal_mulai' => '2026-01-01',
         'tanggal_selesai' => '2026-06-30',
         'status_proyek' => 'Aktif',
     ]);
-    $proyek->adminLapanganAkses()->attach($lapangan->id_pengguna);
 
-    $file = UploadedFile::fake()->create('dokumen_kontrak.pdf', 500, 'application/pdf');
+    $file = UploadedFile::fake()->create('dokumen_invoice.pdf', 500, 'application/pdf');
 
     $payload = [
         'id_proyek' => $proyek->id_proyek,
-        'nomor_surat' => '001/SPK/PANTERA/2026',
+        'nomor_surat' => '001/INV/PANTERA/2026',
         'jenis_transaksi' => 'Pengadaan Material Konstruksi',
         'pihak_penyedia' => 'PT Semen Nusantara',
-        'judul_dokumen' => 'Surat Perjanjian Kerja Pengadaan Material',
-        'jenis_arsip' => 'Kontrak',
+        'judul_dokumen' => 'Invoice Pengadaan Material',
+        'jenis_arsip' => 'Invoice',
         'tanggal_arsip' => '2026-01-15',
         'tipe_penyimpanan' => 'Hibrida',
         'file_dokumen' => $file,
@@ -51,6 +49,10 @@ test('pengguna dapat mencatat arsip hibrida dengan koordinat fisik dan file digi
         'keterangan_posisi' => 'Sisi kiri rak baris kedua',
     ];
 
+    Sanctum::actingAs($pm);
+    $this->postJson('/api/archive', $payload)->assertStatus(403);
+
+    Sanctum::actingAs($keuangan);
     $response = $this->postJson('/api/archive', $payload);
 
     $response->assertStatus(201)
@@ -59,7 +61,7 @@ test('pengguna dapat mencatat arsip hibrida dengan koordinat fisik dan file digi
             'message' => 'Arsip berhasil dicatat ke repositori.',
             'data' => [
                 'arsip' => [
-                    'nomor_surat' => '001/SPK/PANTERA/2026',
+                    'nomor_surat' => '001/INV/PANTERA/2026',
                     'tipe_penyimpanan' => 'Hibrida',
                     'lokasi_arsip_fisik' => [
                         'nomor_binder' => 'B-01',
@@ -73,7 +75,7 @@ test('pengguna dapat mencatat arsip hibrida dengan koordinat fisik dan file digi
     expect($response->json('data.label_stiker'))->toContain('LABEL-ARS-HBR-');
 
     $this->assertDatabaseHas('arsip_dokumen', [
-        'nomor_surat' => '001/SPK/PANTERA/2026',
+        'nomor_surat' => '001/INV/PANTERA/2026',
         'tipe_penyimpanan' => 'Hibrida',
     ]);
 
@@ -83,30 +85,31 @@ test('pengguna dapat mencatat arsip hibrida dengan koordinat fisik dan file digi
     ]);
 
     $idArsip = $response->json('data.arsip.id_arsip');
+    Sanctum::actingAs($pm);
     $this->get("/api/archive/{$idArsip}/file")->assertOk();
 });
 
 test('pencatatan arsip dapat menautkan referensi silang ke request material', function () {
-    $lapangan = User::where('email', 'lapangan@pantera.id')->first();
-    Sanctum::actingAs($lapangan);
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    $keuangan = User::where('email', 'keuangan@pantera.id')->first();
+    Sanctum::actingAs($keuangan);
 
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
     $proyek = Proyek::create([
-        'id_pembuat' => $direktur->id_pengguna,
+        'id_pembuat' => $pm->id_pengguna,
         'kode_proyek' => 'P002',
         'nama_proyek' => 'Proyek Irigasi',
         'dinas_pemberi_kerja' => 'Dinas SDA',
+        'lokasi' => 'Malang',
         'nilai_kontrak' => 200000000.00,
         'tanggal_mulai' => '2026-02-01',
         'tanggal_selesai' => '2026-05-31',
         'status_proyek' => 'Aktif',
     ]);
-    $proyek->adminLapanganAkses()->attach($lapangan->id_pengguna);
 
     $requestMaterial = RequestMaterial::create([
         'no_request' => 'REQ-001',
         'id_proyek' => $proyek->id_proyek,
-        'id_pengaju' => $lapangan->id_pengguna,
+        'id_pengaju' => $pm->id_pengguna,
         'tanggal_pengajuan' => '2026-02-10',
         'sifat_pengajuan' => 'Rutin',
         'total_estimasi' => null,
@@ -160,7 +163,7 @@ test('pencarian arsip mengembalikan pagination items dan meta (200 OK walau hasi
         'jenis_transaksi' => 'Serah Terima Progres',
         'pihak_penyedia' => 'PT Mandiri Teknik',
         'judul_dokumen' => 'Berita Acara Serah Terima Tahap 1',
-        'jenis_arsip' => 'Berita Acara',
+        'jenis_arsip' => 'Bukti Pembayaran',
         'tanggal_arsip' => '2026-03-01',
         'tipe_penyimpanan' => 'Fisik',
         'nomor_binder' => 'B-05',
@@ -220,22 +223,24 @@ test('ARS-10 & ARS-11: Digital/Hibrida wajib file dan tanggal di luar rentang wa
         'jenis_transaksi' => 'Administrasi',
         'pihak_penyedia' => 'Vendor A',
         'judul_dokumen' => 'Dokumen Tanpa File',
-        'jenis_arsip' => 'Surat',
+        'jenis_arsip' => 'Nota',
         'tanggal_arsip' => '0012-12-12',
         'tipe_penyimpanan' => 'Digital',
     ])->assertStatus(422)
         ->assertJsonValidationErrors(['file_dokumen', 'tanggal_arsip'], 'errors');
 });
 
-test('detail arsip dapat dilihat dan dihapus secara cascade', function () {
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
-    Sanctum::actingAs($direktur);
+test('detail arsip dapat dilihat dan dihapus Keuangan secara cascade', function () {
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    $keuangan = User::where('email', 'keuangan@pantera.id')->first();
+    Sanctum::actingAs($keuangan);
 
     $proyek = Proyek::create([
-        'id_pembuat' => $direktur->id_pengguna,
+        'id_pembuat' => $pm->id_pengguna,
         'kode_proyek' => 'P005',
         'nama_proyek' => 'Puskesmas Jonggol',
         'dinas_pemberi_kerja' => 'Dinkes',
+        'lokasi' => 'Bogor',
         'nilai_kontrak' => 150000000.00,
         'tanggal_mulai' => '2026-01-01',
         'tanggal_selesai' => '2026-03-31',
