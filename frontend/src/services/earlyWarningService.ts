@@ -3,7 +3,7 @@ import type { ApiResponse, EarlyWarningAnalysis, EarlyWarningPortfolio } from '.
 
 export const earlyWarningService = {
   /**
-   * Ringkasan portofolio early warning seluruh proyek aktif (Direktur & Sekretaris/Keuangan).
+   * Ringkasan portofolio early warning seluruh proyek aktif (Direktur & Keuangan).
    */
   async getPortfolio(): Promise<EarlyWarningPortfolio> {
     const response = await api.get<ApiResponse<EarlyWarningPortfolio>>('/early-warning');

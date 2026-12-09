@@ -103,7 +103,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1877F2]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#245EDF]">
               <FileText className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -119,7 +119,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   type="button"
                   aria-label="Perkecil pratinjau"
                   onClick={() => setZoom((z) => Math.max(50, z - 25))}
-                  className="rounded-full p-1.5 text-gray-600 hover:bg-white hover:text-[#1877F2]"
+                  className="rounded-full p-1.5 text-gray-600 hover:bg-white hover:text-[#245EDF]"
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
@@ -135,7 +135,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                   type="button"
                   aria-label="Perbesar pratinjau"
                   onClick={() => setZoom((z) => Math.min(200, z + 25))}
-                  className="rounded-full p-1.5 text-gray-600 hover:bg-white hover:text-[#1877F2]"
+                  className="rounded-full p-1.5 text-gray-600 hover:bg-white hover:text-[#245EDF]"
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
                 </button>
@@ -155,7 +155,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               <button
                 type="button"
                 onClick={() => void onDownload()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#1877F2] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-600"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#245EDF] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-600"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Unduh</span>
@@ -175,7 +175,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
         <div className="flex flex-1 items-center justify-center overflow-auto bg-slate-50 p-3 min-h-[300px] sm:min-h-[360px] sm:p-4">
           {isLoading ? (
             <div className="flex items-center gap-2 text-xs text-gray-500">
-              <Loader2 className="h-5 w-5 animate-spin text-[#1877F2]" />
+              <Loader2 className="h-5 w-5 animate-spin text-[#245EDF]" />
               <span>Memuat pratinjau dokumen…</span>
             </div>
           ) : remoteError ? (
@@ -196,7 +196,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </div>
                 <div className="w-full sm:hidden">
                   <div className="flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
-                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1877F2]">
+                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
                       <FileText className="h-6 w-6" />
                     </div>
                     <div className="w-full truncate text-xs font-bold text-gray-900">
@@ -214,7 +214,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                       <button
                         type="button"
                         onClick={() => window.open(objectUrl, '_blank', 'noopener,noreferrer')}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#1877F2] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-600"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#245EDF] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-600"
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                         <span>Buka PDF di Tab Baru</span>
@@ -248,7 +248,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               </div>
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white p-6 text-center text-xs text-gray-600 space-y-2">
-                <FileText className="mx-auto h-10 w-10 text-[#1877F2]" />
+                <FileText className="mx-auto h-10 w-10 text-[#245EDF]" />
                 <div className="font-semibold text-gray-800">
                   Pratinjau langsung tidak tersedia untuk format berkas ini.
                 </div>

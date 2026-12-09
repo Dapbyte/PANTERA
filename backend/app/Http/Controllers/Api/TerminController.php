@@ -87,10 +87,17 @@ class TerminController extends Controller
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
         }
 
+        if (! $termin->proyek?->isFinanciallyReady()) {
+            return $this->errorResponse('Data keuangan proyek belum dilengkapi oleh Keuangan.', 422);
+        }
+
+        $idProgres = $request->validated('id_progres');
         $dokumen = $this->terminService->uploadDokumen(
             $termin,
             $request->validated('jenis_dokumen'),
-            $request->file('file_dokumen')
+            $request->file('file_dokumen'),
+            $idProgres !== null ? (int) $idProgres : null,
+            $request->validated('foto_path')
         );
 
         return $this->successResponse(

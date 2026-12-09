@@ -32,7 +32,7 @@ export default defineConfig(({ mode }) => {
           short_name: 'PANTERA',
           description:
             'Aplikasi pemantauan arsip, termin, progres fisik, dan risiko keterlambatan proyek PT. Djasipa Mitra Perkasa.',
-          theme_color: '#1877F2',
+          theme_color: '#245EDF',
           background_color: '#F8FAFC',
           display: 'standalone',
           orientation: 'portrait-primary',

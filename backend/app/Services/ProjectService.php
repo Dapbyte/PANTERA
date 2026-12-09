@@ -2,16 +2,19 @@
 
 namespace App\Services;
 
+use App\Http\Resources\ProyekPmResource;
 use App\Models\ArsipDokumen;
 use App\Models\DokumenTermin;
 use App\Models\FasilitasKredit;
 use App\Models\KendalaLapangan;
 use App\Models\ProgresFisik;
 use App\Models\Proyek;
+use App\Models\Rab;
 use App\Models\RequestMaterial;
 use App\Models\Termin;
 use App\Models\TransaksiPembelian;
 use App\Models\User;
+use App\Support\Tanggal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -19,9 +22,12 @@ use Illuminate\Validation\ValidationException;
 
 class ProjectService
 {
+    public function __construct(
+        protected WeatherService $weatherService
+    ) {}
+
     /**
      * Generate kode proyek berurutan (P001, P002, dst.).
-     * Menggunakan LIKE dan regex filter di level PHP agar kompatibel dengan SQLite dan MySQL.
      */
     public function generateKodeProyek(): string
     {
@@ -29,93 +35,112 @@ class ProjectService
             ->orderBy('id_proyek', 'desc')
             ->limit(50)
             ->get()
-            ->first(function (Proyek $proyek) {
-                return preg_match('/^P\d+$/', (string) $proyek->kode_proyek) === 1;
-            });
+            ->first(fn (Proyek $proyek) => preg_match('/^P\d+$/', (string) $proyek->kode_proyek) === 1);
 
         if (! $lastProyek || ! preg_match('/^P(\d+)$/', (string) $lastProyek->kode_proyek, $matches)) {
             return 'P001';
         }
 
-        $nextNumber = ((int) $matches[1]) + 1;
-
-        return sprintf('P%03d', $nextNumber);
+        return sprintf('P%03d', ((int) $matches[1]) + 1);
     }
 
     /**
-     * Menyimpan proyek baru, menetapkan RAB, tahapan termin, dan akses Admin Lapangan (UC-12, GLB-14).
+     * PM membuat proyek baru non-finansial -> otomatis berstatus 'Menunggu Data Keuangan'.
      *
      * @param  array<string, mixed>  $data
      */
     public function createProject(array $data, int $pembuatId): Proyek
     {
-        return DB::transaction(function () use ($data, $pembuatId) {
-            $kodeProyek = ! empty($data['kode_proyek'])
-                ? $data['kode_proyek']
-                : $this->generateKodeProyek();
+        $coords = $this->weatherService->resolveCoordinates($data['lokasi'] ?? null);
 
-            $proyek = Proyek::create([
-                'id_pembuat' => $pembuatId,
-                'kode_proyek' => $kodeProyek,
-                'nama_proyek' => $data['nama_proyek'],
-                'dinas_pemberi_kerja' => $data['dinas_pemberi_kerja'],
-                'nilai_kontrak' => $data['nilai_kontrak'],
-                'tanggal_mulai' => $data['tanggal_mulai'],
-                'tanggal_selesai' => $data['tanggal_selesai'],
-                'status_proyek' => 'Aktif',
-            ]);
+        $proyek = Proyek::create([
+            'id_pembuat' => $pembuatId,
+            'kode_proyek' => ! empty($data['kode_proyek']) ? $data['kode_proyek'] : $this->generateKodeProyek(),
+            'nama_proyek' => $data['nama_proyek'],
+            'dinas_pemberi_kerja' => $data['dinas_pemberi_kerja'],
+            'lokasi' => $data['lokasi'] ?? null,
+            'latitude' => $coords['latitude'],
+            'longitude' => $coords['longitude'],
+            'deskripsi' => $data['deskripsi'] ?? null,
+            'nilai_kontrak' => null,
+            'tanggal_mulai' => $data['tanggal_mulai'],
+            'tanggal_selesai' => $data['tanggal_selesai'],
+            'status_proyek' => Proyek::STATUS_MENUNGGU_KEUANGAN,
+        ]);
 
-            $proyek->rab()->create([
-                'total_pagu' => $data['total_pagu'],
-                'sisa_pagu' => $data['total_pagu'],
-                'tanggal_ditetapkan' => now()->toDateString(),
-                'versi_rab' => '1',
-            ]);
-
-            foreach ($data['termin'] as $item) {
-                $proyek->termin()->create([
-                    'nomor_termin' => $item['nomor_termin'],
-                    'target_persentase' => $item['target_persentase'],
-                    'nilai_tagihan' => $item['nilai_tagihan'],
-                    'tenggat_waktu' => $item['tenggat_waktu'],
-                    'status_penagihan' => Termin::STATUS_BELUM_SIAP,
-                    'estimasi_kerugian' => 0,
-                ]);
-            }
-
-            if (! empty($data['admin_lapangan_ids']) && is_array($data['admin_lapangan_ids'])) {
-                $validIds = User::whereIn('id_pengguna', $data['admin_lapangan_ids'])
-                    ->where('peran', 'AdminLapangan')
-                    ->pluck('id_pengguna')
-                    ->all();
-                $proyek->adminLapanganAkses()->sync($validIds);
-            }
-
-            return $proyek->load(['rab', 'termin', 'adminLapanganAkses:id_pengguna,nama,email']);
-        });
+        return $proyek->load(['pembuat:id_pengguna,nama,email']);
     }
 
     /**
-     * Memperbarui proyek, RAB, tahapan termin, serta penugasan Admin Lapangan (DIR-03, GLB-14).
+     * PM memperbarui metadata non-finansial proyek miliknya.
      *
      * @param  array<string, mixed>  $data
      */
     public function updateProject(Proyek $proyek, array $data): Proyek
     {
-        return DB::transaction(function () use ($proyek, $data) {
-            $proyek->update([
-                'nama_proyek' => $data['nama_proyek'],
-                'dinas_pemberi_kerja' => $data['dinas_pemberi_kerja'],
-                'nilai_kontrak' => $data['nilai_kontrak'],
-                'tanggal_mulai' => $data['tanggal_mulai'],
-                'tanggal_selesai' => $data['tanggal_selesai'],
-                'status_proyek' => $data['status_proyek'] ?? $proyek->status_proyek,
-            ]);
+        $updates = [];
+        foreach (['nama_proyek', 'dinas_pemberi_kerja', 'lokasi', 'deskripsi', 'tanggal_mulai', 'tanggal_selesai'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $updates[$field] = $data[$field];
+            }
+        }
 
-            $rab = $proyek->rab()->first();
+        if (array_key_exists('lokasi', $data) && $data['lokasi'] !== $proyek->lokasi) {
+            $coords = $this->weatherService->resolveCoordinates($data['lokasi']);
+            $updates['latitude'] = $coords['latitude'];
+            $updates['longitude'] = $coords['longitude'];
+        }
+
+        if (array_key_exists('status_proyek', $data)) {
+            $requestedStatus = (string) $data['status_proyek'];
+            if (! $proyek->isFinanciallyReady() && in_array($requestedStatus, [Proyek::STATUS_AKTIF, Proyek::STATUS_SELESAI], true)) {
+                throw ValidationException::withMessages([
+                    'status_proyek' => 'Status proyek baru dapat diaktifkan setelah Keuangan melengkapi data keuangan.',
+                ]);
+            }
+            if ($proyek->isFinanciallyReady()) {
+                $updates['status_proyek'] = $requestedStatus;
+            }
+        }
+
+        if (! empty($updates)) {
+            $proyek->update($updates);
+        }
+
+        return $proyek->fresh(['pembuat:id_pengguna,nama,email']) ?? $proyek;
+    }
+
+    /**
+     * Keuangan mengisi atau memperbarui nilai kontrak, pagu RAB, dan jadwal termin.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function updateProjectFinance(Proyek $proyek, array $data, ?User $keuangan = null): Proyek
+    {
+        return DB::transaction(function () use ($proyek, $data) {
+            /** @var Proyek $locked */
+            $locked = Proyek::whereKey($proyek->id_proyek)->lockForUpdate()->firstOrFail();
+
+            $pendingDirector = RequestMaterial::where('id_proyek', $locked->id_proyek)
+                ->where('status_approval', RequestMaterial::STATUS_MENUNGGU_DIREKTUR)
+                ->exists();
+
+            if ($pendingDirector) {
+                throw ValidationException::withMessages([
+                    'total_pagu' => 'Tidak dapat mengubah pagu RAB saat masih ada pengajuan material berstatus Menunggu Direktur.',
+                ]);
+            }
+
             $newTotalPagu = (float) $data['total_pagu'];
+            /** @var Rab|null $rab */
+            $rab = Rab::where('id_proyek', $locked->id_proyek)->lockForUpdate()->first();
             if ($rab) {
                 $realisasiTerpakai = max(0.0, round((float) $rab->total_pagu - (float) $rab->sisa_pagu, 2));
+                if ($newTotalPagu + 0.001 < $realisasiTerpakai) {
+                    throw ValidationException::withMessages([
+                        'total_pagu' => 'Total pagu RAB tidak boleh lebih kecil dari realisasi yang sudah terpakai.',
+                    ]);
+                }
                 $newSisaPagu = max(0.0, round($newTotalPagu - $realisasiTerpakai, 2));
                 $rab->update([
                     'total_pagu' => $newTotalPagu,
@@ -123,7 +148,7 @@ class ProjectService
                     'versi_rab' => (string) (((int) $rab->versi_rab) + 1),
                 ]);
             } else {
-                $proyek->rab()->create([
+                $locked->rab()->create([
                     'total_pagu' => $newTotalPagu,
                     'sisa_pagu' => $newTotalPagu,
                     'tanggal_ditetapkan' => now()->toDateString(),
@@ -131,7 +156,8 @@ class ProjectService
                 ]);
             }
 
-            $existingTermins = Termin::where('id_proyek', $proyek->id_proyek)
+            $existingTermins = Termin::where('id_proyek', $locked->id_proyek)
+                ->lockForUpdate()
                 ->get()
                 ->keyBy('id_termin');
             $submittedIds = [];
@@ -140,6 +166,15 @@ class ProjectService
                 $idTermin = ! empty($item['id_termin']) ? (int) $item['id_termin'] : null;
                 $termin = $idTermin ? $existingTermins->get($idTermin) : null;
                 if ($termin instanceof Termin) {
+                    if ($termin->status_penagihan !== Termin::STATUS_BELUM_SIAP) {
+                        $sameNominal = abs((float) $termin->nilai_tagihan - (float) $item['nilai_tagihan']) <= 0.01;
+                        if (! $sameNominal) {
+                            throw ValidationException::withMessages([
+                                'termin' => "Nominal Termin {$termin->nomor_termin} berstatus '{$termin->status_penagihan}' tidak boleh diubah.",
+                            ]);
+                        }
+                    }
+
                     $termin->update([
                         'nomor_termin' => $item['nomor_termin'],
                         'target_persentase' => $item['target_persentase'],
@@ -148,7 +183,7 @@ class ProjectService
                     ]);
                     $submittedIds[] = $idTermin;
                 } else {
-                    $created = $proyek->termin()->create([
+                    $created = $locked->termin()->create([
                         'nomor_termin' => $item['nomor_termin'],
                         'target_persentase' => $item['target_persentase'],
                         'nilai_tagihan' => $item['nilai_tagihan'],
@@ -172,32 +207,80 @@ class ProjectService
                 }
             }
 
-            if (array_key_exists('admin_lapangan_ids', $data)) {
-                $rawIds = is_array($data['admin_lapangan_ids']) ? $data['admin_lapangan_ids'] : [];
-                $validIds = User::whereIn('id_pengguna', $rawIds)
-                    ->where('peran', 'AdminLapangan')
-                    ->pluck('id_pengguna')
-                    ->all();
-                $proyek->adminLapanganAkses()->sync($validIds);
-            }
+            $nextStatus = $locked->status_proyek === Proyek::STATUS_MENUNGGU_KEUANGAN
+                ? Proyek::STATUS_AKTIF
+                : $locked->status_proyek;
 
-            return $proyek->fresh(['rab', 'termin' => fn ($q) => $q->orderBy('nomor_termin'), 'adminLapanganAkses:id_pengguna,nama,email'])
-                ?? $proyek;
+            $locked->update([
+                'nilai_kontrak' => $data['nilai_kontrak'],
+                'status_proyek' => $nextStatus,
+            ]);
+
+            return $locked->fresh([
+                'pembuat:id_pengguna,nama,email',
+                'rab',
+                'termin' => fn ($q) => $q->orderBy('nomor_termin'),
+            ]) ?? $locked;
         });
     }
 
     /**
-     * Menghapus proyek beserta seluruh data turunan dan file digital terkait (DIR-03).
+     * Direktur mengalihkan kepemilikan proyek ke ProjectManager aktif lain (Alih PM).
+     */
+    public function assignPm(Proyek $proyek, User $newPm): Proyek
+    {
+        if (! $newPm->isProjectManager() || ! $newPm->status_aktif) {
+            throw ValidationException::withMessages([
+                'id_pm' => 'Pengganti harus berupa akun Project Manager yang aktif.',
+            ]);
+        }
+
+        $proyek->update(['id_pembuat' => $newPm->id_pengguna]);
+
+        return $proyek->fresh(['pembuat:id_pengguna,nama,email', 'rab', 'termin']) ?? $proyek;
+    }
+
+    /**
+     * PM menandai proyek yang sudah aktif menjadi Selesai.
+     */
+    public function markSelesai(Proyek $proyek): Proyek
+    {
+        if (! $proyek->isFinanciallyReady()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => 'Proyek berstatus Menunggu Data Keuangan belum dapat ditandai Selesai.',
+            ]);
+        }
+
+        $proyek->update(['status_proyek' => Proyek::STATUS_SELESAI]);
+
+        return $proyek->fresh(['pembuat:id_pengguna,nama,email']) ?? $proyek;
+    }
+
+    /**
+     * PM menghapus proyek hanya saat masih Menunggu Data Keuangan & belum punya data turunan.
      */
     public function deleteProject(Proyek $proyek): void
     {
+        $hasChildren = $proyek->progresFisik()->exists()
+            || $proyek->kendalaLapangan()->exists()
+            || $proyek->requestMaterial()->exists()
+            || $proyek->termin()->exists()
+            || $proyek->arsipDokumen()->exists()
+            || $proyek->fasilitasKredit()->exists();
+
+        if ($proyek->status_proyek !== Proyek::STATUS_MENUNGGU_KEUANGAN || $hasChildren) {
+            throw ValidationException::withMessages([
+                'status_proyek' => 'Proyek yang sudah dilengkapi keuangan atau memiliki riwayat progres/kendala/material/arsip tidak dapat dihapus.',
+            ]);
+        }
+
         $progresIds = ProgresFisik::where('id_proyek', $proyek->id_proyek)->pluck('id_progres')->all();
         $terminIds = Termin::where('id_proyek', $proyek->id_proyek)->pluck('id_termin')->all();
 
         $filesToDelete = array_filter(array_merge(
             ArsipDokumen::where('id_proyek', $proyek->id_proyek)->pluck('path_digital')->all(),
             ProgresFisik::where('id_proyek', $proyek->id_proyek)->pluck('path_foto')->all(),
-            empty($progresIds) ? [] : KendalaLapangan::whereIn('id_progres', $progresIds)->pluck('path_foto')->all(),
+            KendalaLapangan::where('id_proyek', $proyek->id_proyek)->pluck('path_foto')->all(),
             empty($terminIds) ? [] : DokumenTermin::whereIn('id_termin', $terminIds)->pluck('path_file')->all(),
         ));
 
@@ -206,6 +289,7 @@ class ProjectService
             RequestMaterial::where('id_proyek', $proyek->id_proyek)->delete();
             FasilitasKredit::where('id_proyek', $proyek->id_proyek)->delete();
 
+            KendalaLapangan::where('id_proyek', $proyek->id_proyek)->delete();
             if (! empty($progresIds)) {
                 KendalaLapangan::whereIn('id_progres', $progresIds)->delete();
             }
@@ -230,23 +314,24 @@ class ProjectService
     }
 
     /**
-     * Mengambil katalog daftar proyek dengan filter pencarian, akses proyek, dan ringkasan operasional.
+     * Katalog daftar proyek; otomatis menerapkan ProyekPmResource jika $hideFinancials = true.
      *
      * @param  list<int>|null  $allowedProjectIds
-     * @return Collection<int, mixed>
+     * @return Collection<int, mixed>|array<int, mixed>
      */
     public function getProjectList(
         ?string $keyword = null,
         ?string $statusProyek = null,
-        ?array $allowedProjectIds = null
-    ): Collection {
+        ?array $allowedProjectIds = null,
+        bool $hideFinancials = false
+    ): Collection|array {
         if ($allowedProjectIds !== null && empty($allowedProjectIds)) {
             return collect();
         }
 
         $query = Proyek::with([
+            'pembuat:id_pengguna,nama,email',
             'rab',
-            'adminLapanganAkses:id_pengguna,nama,email',
             'termin' => fn ($q) => $q->orderBy('nomor_termin', 'asc'),
             'progresFisik' => fn ($q) => $q->latest('tanggal_lapor')->latest('id_progres'),
         ]);
@@ -259,7 +344,8 @@ class ProjectService
             $query->where(function ($q) use ($keyword) {
                 $q->where('nama_proyek', 'like', "%{$keyword}%")
                     ->orWhere('kode_proyek', 'like', "%{$keyword}%")
-                    ->orWhere('dinas_pemberi_kerja', 'like', "%{$keyword}%");
+                    ->orWhere('dinas_pemberi_kerja', 'like', "%{$keyword}%")
+                    ->orWhere('lokasi', 'like', "%{$keyword}%");
             });
         }
 
@@ -269,9 +355,11 @@ class ProjectService
 
         $projects = $query->latest('id_proyek')->get();
 
-        /** @var Collection<int, mixed> $result */
-        $result = $projects->map(function ($proyek) use ($allowedProjectIds) {
-            /** @var Proyek $proyek */
+        if ($hideFinancials) {
+            return ProyekPmResource::collection($projects)->resolve();
+        }
+
+        return $projects->map(function (Proyek $proyek) {
             /** @var Termin|null $terminBerjalan */
             $terminBerjalan = $proyek->termin->firstWhere('status_penagihan', '!=', 'SP2D cair')
                 ?? $proyek->termin->last();
@@ -284,90 +372,54 @@ class ProjectService
             $sisaPagu = $proyek->rab ? (float) $proyek->rab->sisa_pagu : 0.0;
             $versiRab = $proyek->rab ? (string) $proyek->rab->versi_rab : '1';
 
-            $tglMulai = $proyek->tanggal_mulai instanceof \DateTimeInterface
-                ? $proyek->tanggal_mulai->format('Y-m-d')
-                : (string) $proyek->tanggal_mulai;
-
-            $tglSelesai = $proyek->tanggal_selesai instanceof \DateTimeInterface
-                ? $proyek->tanggal_selesai->format('Y-m-d')
-                : (string) $proyek->tanggal_selesai;
-
-            $tenggatTermin = null;
-            if ($terminBerjalan) {
-                $tenggatTermin = $terminBerjalan->tenggat_waktu instanceof \DateTimeInterface
-                    ? $terminBerjalan->tenggat_waktu->format('Y-m-d')
-                    : (string) $terminBerjalan->tenggat_waktu;
-            }
-
-            $payload = [
+            return [
                 'id_proyek' => $proyek->id_proyek,
+                'id_pembuat' => (int) $proyek->id_pembuat,
                 'kode_proyek' => $proyek->kode_proyek,
                 'nama_proyek' => $proyek->nama_proyek,
                 'dinas_pemberi_kerja' => $proyek->dinas_pemberi_kerja,
-                'nilai_kontrak' => (float) $proyek->nilai_kontrak,
-                'tanggal_mulai' => $tglMulai,
-                'tanggal_selesai' => $tglSelesai,
+                'lokasi' => $proyek->lokasi,
+                'deskripsi' => $proyek->deskripsi,
+                'nilai_kontrak' => $proyek->nilai_kontrak !== null ? (float) $proyek->nilai_kontrak : null,
+                'tanggal_mulai' => Tanggal::format($proyek->tanggal_mulai),
+                'tanggal_selesai' => Tanggal::format($proyek->tanggal_selesai),
                 'status_proyek' => $proyek->status_proyek,
-                'ringkasan_rab' => [
+                'siap_keuangan' => $proyek->isFinanciallyReady(),
+                'pembuat' => $proyek->pembuat,
+                'ringkasan_rab' => $proyek->rab ? [
                     'total_pagu' => $totalPagu,
                     'sisa_pagu' => $sisaPagu,
                     'versi_rab' => $versiRab,
-                ],
+                ] : null,
                 'posisi_termin_berjalan' => $terminBerjalan ? [
                     'id_termin' => $terminBerjalan->id_termin,
                     'nomor_termin' => $terminBerjalan->nomor_termin,
                     'target_persentase' => (float) $terminBerjalan->target_persentase,
                     'nilai_tagihan' => (float) $terminBerjalan->nilai_tagihan,
-                    'tenggat_waktu' => $tenggatTermin,
+                    'tenggat_waktu' => Tanggal::format($terminBerjalan->tenggat_waktu),
                     'status_penagihan' => $terminBerjalan->status_penagihan,
                 ] : null,
                 'progres_fisik_terakhir' => [
                     'persentase_realisasi' => $persentaseProgres,
-                    'tanggal_lapor' => $progresTerakhir?->tanggal_lapor instanceof \DateTimeInterface
-                        ? $progresTerakhir->tanggal_lapor->format('Y-m-d')
-                        : (string) $progresTerakhir?->tanggal_lapor,
+                    'tanggal_lapor' => Tanggal::format($progresTerakhir?->tanggal_lapor),
                 ],
-                'admin_lapangan_ids' => $proyek->adminLapanganAkses
-                    ->pluck('id_pengguna')
-                    ->map(fn ($id) => (int) $id)
-                    ->values()
-                    ->all(),
-                'admin_lapangan' => $proyek->adminLapanganAkses->values()->all(),
                 'created_at' => $proyek->created_at?->toDateTimeString(),
             ];
-
-            // Admin Lapangan tidak membutuhkan & tidak melihat nilai pagu/kontrak/tagihan finansial
-            if ($allowedProjectIds !== null) {
-                $payload['nilai_kontrak'] = 0.0;
-                $payload['ringkasan_rab'] = [
-                    'total_pagu' => 0.0,
-                    'sisa_pagu' => 0.0,
-                    'versi_rab' => $versiRab,
-                ];
-                if ($payload['posisi_termin_berjalan'] !== null) {
-                    $payload['posisi_termin_berjalan']['nilai_tagihan'] = 0.0;
-                }
-            }
-
-            return $payload;
         });
-
-        return $result;
     }
 
     /**
-     * Mengambil detail lengkap satu proyek (getDetailProyek, getRekapProgres, getStatusTermin).
+     * Detail lengkap satu proyek; memakai allowlist tanpa field finansial saat $hideFinancials = true.
      *
      * @return array<string, mixed>|null
      */
     public function getProjectDetail(int $idProyek, bool $hideFinancials = false): ?array
     {
         $proyek = Proyek::with([
-            'pembuat',
+            'pembuat:id_pengguna,nama,email',
             'rab',
-            'adminLapanganAkses:id_pengguna,nama,email',
             'termin' => fn ($q) => $q->orderBy('nomor_termin', 'asc')->with('dokumenTermin'),
-            'progresFisik' => fn ($q) => $q->latest('tanggal_lapor')->latest('id_progres')->with(['pelapor', 'kendalaLapangan']),
+            'progresFisik' => fn ($q) => $q->latest('tanggal_lapor')->latest('id_progres')->with(['pelapor:id_pengguna,nama,peran', 'kendalaLapangan']),
         ])->find($idProyek);
 
         if (! $proyek) {
@@ -379,26 +431,53 @@ class ProjectService
 
         $totalTermin = $proyek->termin->count();
         $terminCair = $proyek->termin->where('status_penagihan', 'SP2D cair')->count();
-        $totalTagihanCair = (float) $proyek->termin->where('status_penagihan', 'SP2D cair')->sum('nilai_tagihan');
-        $sisaTagihan = (float) $proyek->nilai_kontrak - $totalTagihanCair;
 
         if ($hideFinancials) {
-            $proyek->makeHidden(['rab']);
+            $pmProyek = (new ProyekPmResource($proyek))->resolve();
+            $pmProyek['progres_fisik'] = $proyek->progresFisik->values()->all();
+            $pmProyek['termin'] = $proyek->termin->map(fn (Termin $t) => [
+                'id_termin' => (int) $t->id_termin,
+                'id_proyek' => (int) $t->id_proyek,
+                'nomor_termin' => (int) $t->nomor_termin,
+                'target_persentase' => (float) $t->target_persentase,
+                'tenggat_waktu' => Tanggal::format($t->tenggat_waktu),
+                'status_penagihan' => (string) $t->status_penagihan,
+                'dokumen_termin' => $t->dokumenTermin->values()->all(),
+            ])->values()->all();
+
+            return [
+                'proyek' => $pmProyek,
+                'rekap_progres' => [
+                    'persentase_realisasi_terakhir' => $persentaseProgres,
+                    'tanggal_lapor_terakhir' => Tanggal::format($progresTerakhir?->tanggal_lapor),
+                    'total_laporan_progres' => $proyek->progresFisik->count(),
+                ],
+                'rekap_termin' => [
+                    'total_termin' => $totalTermin,
+                    'termin_cair' => $terminCair,
+                    'termin_belum_cair' => $totalTermin - $terminCair,
+                ],
+            ];
         }
 
+        $totalTagihanCair = (float) $proyek->termin->where('status_penagihan', 'SP2D cair')->sum('nilai_tagihan');
+        $sisaTagihan = max(0.0, (float) ($proyek->nilai_kontrak ?? 0) - $totalTagihanCair);
+        $proyekArray = $proyek->toArray();
+        $proyekArray['siap_keuangan'] = $proyek->isFinanciallyReady();
+
         return [
-            'proyek' => $proyek,
+            'proyek' => $proyekArray,
             'rekap_progres' => [
                 'persentase_realisasi_terakhir' => $persentaseProgres,
-                'tanggal_lapor_terakhir' => $progresTerakhir?->tanggal_lapor?->format('Y-m-d'),
+                'tanggal_lapor_terakhir' => Tanggal::format($progresTerakhir?->tanggal_lapor),
                 'total_laporan_progres' => $proyek->progresFisik->count(),
             ],
             'rekap_termin' => [
                 'total_termin' => $totalTermin,
                 'termin_cair' => $terminCair,
                 'termin_belum_cair' => $totalTermin - $terminCair,
-                'total_tagihan_cair' => $hideFinancials ? 0.0 : $totalTagihanCair,
-                'sisa_tagihan' => $hideFinancials ? 0.0 : $sisaTagihan,
+                'total_tagihan_cair' => $totalTagihanCair,
+                'sisa_tagihan' => $sisaTagihan,
             ],
         ];
     }

@@ -63,7 +63,7 @@ test('SD-01: login gagal 401 jika password salah atau akun dinonaktifkan', funct
         'nama' => 'User Nonaktif',
         'email' => 'nonaktif@pantera.id',
         'password_hash' => Hash::make('password123'),
-        'peran' => 'AdminLapangan',
+        'peran' => 'ProjectManager',
         'status_aktif' => false,
     ]);
 
@@ -78,19 +78,27 @@ test('SD-01: login gagal 401 jika password salah atau akun dinonaktifkan', funct
         ]);
 });
 
-test('RBAC: admin lapangan dicegat 403 saat mencoba membuat proyek baru', function () {
-    $lapangan = User::where('email', 'lapangan@pantera.id')->first();
-    Sanctum::actingAs($lapangan);
+test('RBAC: Direktur dicegat 403 saat mencoba membuat proyek baru dan PM wajib isi field non-finansial', function () {
+    $direktur = User::where('email', 'direktur@pantera.id')->first();
+    Sanctum::actingAs($direktur);
 
-    $response = $this->postJson('/api/projects/new', [
-        'nama_proyek' => 'Proyek Ilegal Lapangan',
-    ]);
-
-    $response->assertStatus(403)
+    $this->postJson('/api/projects/new', [
+        'nama_proyek' => 'Proyek Ilegal Direktur',
+        'dinas_pemberi_kerja' => 'Dinas PU',
+        'lokasi' => 'Surabaya',
+        'tanggal_mulai' => '2026-01-01',
+        'tanggal_selesai' => '2026-06-30',
+    ])->assertStatus(403)
         ->assertJson([
             'status' => 'error',
             'message' => 'Akses ditolak: Anda tidak memiliki wewenang untuk aksi ini.',
         ]);
+
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    Sanctum::actingAs($pm);
+    $this->postJson('/api/projects/new', ['nama_proyek' => 'Kurang Lengkap'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['dinas_pemberi_kerja', 'lokasi', 'tanggal_mulai', 'tanggal_selesai']);
 });
 
 /*
@@ -99,16 +107,28 @@ test('RBAC: admin lapangan dicegat 403 saat mencoba membuat proyek baru', functi
 |--------------------------------------------------------------------------
 */
 
-test('UC-12 & SD-08: direktur sukses membuat proyek baru, RAB, dan termin berurutan', function () {
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
-    Sanctum::actingAs($direktur);
+test('UC-12 & SD-08: PM membuat proyek non-finansial lalu Keuangan melengkapi RAB dan termin berurutan', function () {
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    Sanctum::actingAs($pm);
 
-    $payload = [
+    $createRes = $this->postJson('/api/projects/new', [
         'nama_proyek' => 'Peningkatan Jalan Tol Jagorawi Seksi 3',
         'dinas_pemberi_kerja' => 'Kementerian PUPR',
-        'nilai_kontrak' => 1500000000.00,
+        'lokasi' => 'Bogor',
         'tanggal_mulai' => '2026-03-01',
         'tanggal_selesai' => '2026-12-31',
+        'deskripsi' => 'Proyek baru dari PM',
+    ])->assertStatus(201);
+
+    $idProyek = $createRes->json('data.id_proyek');
+    expect($createRes->json('data.status_proyek'))->toBe('Menunggu Data Keuangan')
+        ->and($createRes->json('data'))->not->toHaveKey('nilai_kontrak');
+
+    $keuangan = User::where('email', 'keuangan@pantera.id')->first();
+    Sanctum::actingAs($keuangan);
+
+    $response = $this->putJson("/api/projects/{$idProyek}/keuangan", [
+        'nilai_kontrak' => 1500000000.00,
         'total_pagu' => 1350000000.00,
         'termin' => [
             [
@@ -130,14 +150,11 @@ test('UC-12 & SD-08: direktur sukses membuat proyek baru, RAB, dan termin beruru
                 'tenggat_waktu' => '2026-12-31',
             ],
         ],
-    ];
+    ]);
 
-    $response = $this->postJson('/api/projects/new', $payload);
-
-    $response->assertStatus(201)
+    $response->assertStatus(200)
         ->assertJson([
             'status' => 'success',
-            'message' => 'Proyek dan RAB berhasil dibuat.',
             'data' => [
                 'kode_proyek' => 'P001',
                 'nama_proyek' => 'Peningkatan Jalan Tol Jagorawi Seksi 3',
@@ -150,32 +167,36 @@ test('UC-12 & SD-08: direktur sukses membuat proyek baru, RAB, dan termin beruru
             ],
         ]);
 
-    // Verifikasi database: sisa_pagu == total_pagu
     $this->assertDatabaseHas('rab', [
         'total_pagu' => 1350000000.00,
         'sisa_pagu' => 1350000000.00,
     ]);
-
-    // Verifikasi seluruh termin tersimpan
     $this->assertDatabaseCount('termin', 3);
 });
 
-test('SD-08: pembuatan proyek gagal 422 saat akumulasi termin tidak sama dengan nilai kontrak', function () {
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
-    Sanctum::actingAs($direktur);
+test('SD-08: pelengkapan data keuangan gagal 422 saat akumulasi termin tidak sama dengan nilai kontrak', function () {
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    Sanctum::actingAs($pm);
 
-    $payload = [
+    $idProyek = $this->postJson('/api/projects', [
         'nama_proyek' => 'Proyek Selisih Tagihan',
         'dinas_pemberi_kerja' => 'Dinas Pekerjaan Umum',
-        'nilai_kontrak' => 500000000.00,
+        'lokasi' => 'Surabaya',
         'tanggal_mulai' => '2026-01-01',
         'tanggal_selesai' => '2026-06-30',
+    ])->assertStatus(201)->json('data.id_proyek');
+
+    $keuangan = User::where('email', 'keuangan@pantera.id')->first();
+    Sanctum::actingAs($keuangan);
+
+    $response = $this->putJson("/api/projects/{$idProyek}/keuangan", [
+        'nilai_kontrak' => 500000000.00,
         'total_pagu' => 450000000.00,
         'termin' => [
             [
                 'nomor_termin' => 1,
                 'target_persentase' => 50.0,
-                'nilai_tagihan' => 200000000.00, // Total: 400jt != 500jt
+                'nilai_tagihan' => 200000000.00,
                 'tenggat_waktu' => '2026-03-31',
             ],
             [
@@ -185,9 +206,7 @@ test('SD-08: pembuatan proyek gagal 422 saat akumulasi termin tidak sama dengan 
                 'tenggat_waktu' => '2026-06-30',
             ],
         ],
-    ];
-
-    $response = $this->postJson('/api/projects', $payload);
+    ]);
 
     $response->assertStatus(422)
         ->assertJsonStructure([
@@ -203,42 +222,40 @@ test('SD-08: pembuatan proyek gagal 422 saat akumulasi termin tidak sama dengan 
 |--------------------------------------------------------------------------
 */
 
-test('UC-11: pencatatan arsip hibrida sukses menyimpan koordinat fisik dan file digital', function () {
-    $lapangan = User::where('email', 'lapangan@pantera.id')->first();
-    Sanctum::actingAs($lapangan);
-
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
+test('UC-11: Keuangan sukses mencatat arsip hibrida dan PM hanya bisa membaca/mengunduh', function () {
+    $pm = User::where('email', 'pm@pantera.id')->first();
+    $keuangan = User::where('email', 'keuangan@pantera.id')->first();
     $proyek = Proyek::create([
-        'id_pembuat' => $direktur->id_pengguna,
+        'id_pembuat' => $pm->id_pengguna,
         'kode_proyek' => 'P100',
         'nama_proyek' => 'Pembangunan Balai Pertemuan Warga',
         'dinas_pemberi_kerja' => 'Dispora',
+        'lokasi' => 'Surabaya',
         'nilai_kontrak' => 400000000.00,
         'tanggal_mulai' => '2026-02-01',
         'tanggal_selesai' => '2026-07-31',
         'status_proyek' => 'Aktif',
     ]);
-    $proyek->adminLapanganAkses()->attach($lapangan->id_pengguna);
 
     $requestMaterial = RequestMaterial::create([
         'no_request' => 'REQ-MAT-99',
         'id_proyek' => $proyek->id_proyek,
-        'id_pengaju' => $lapangan->id_pengguna,
+        'id_pengaju' => $pm->id_pengguna,
         'tanggal_pengajuan' => '2026-02-15',
         'sifat_pengajuan' => 'Darurat',
         'total_estimasi' => 75000000.00,
         'status_approval' => 'Menunggu Direktur',
     ]);
 
-    $file = UploadedFile::fake()->create('berita_acara.pdf', 300, 'application/pdf');
+    $file = UploadedFile::fake()->create('bukti_bayar.pdf', 300, 'application/pdf');
 
     $payload = [
         'id_proyek' => $proyek->id_proyek,
-        'nomor_surat' => 'BA/2026/02/001',
+        'nomor_surat' => 'BP/2026/02/001',
         'jenis_transaksi' => 'Pengadaan Bata Ringan & Mortar',
         'pihak_penyedia' => 'PT Hebel Prima',
-        'judul_dokumen' => 'Berita Acara Pembelian Material Darurat',
-        'jenis_arsip' => 'Berita Acara',
+        'judul_dokumen' => 'Bukti Pembayaran Material Darurat',
+        'jenis_arsip' => 'Bukti Pembayaran',
         'tanggal_arsip' => '2026-02-16',
         'tipe_penyimpanan' => 'Hibrida',
         'file_dokumen' => $file,
@@ -249,6 +266,10 @@ test('UC-11: pencatatan arsip hibrida sukses menyimpan koordinat fisik dan file 
         'id_request' => $requestMaterial->id_request,
     ];
 
+    Sanctum::actingAs($pm);
+    $this->postJson('/api/archive', $payload)->assertStatus(403);
+
+    Sanctum::actingAs($keuangan);
     $response = $this->postJson('/api/archive', $payload);
 
     $response->assertStatus(201)
@@ -256,6 +277,13 @@ test('UC-11: pencatatan arsip hibrida sukses menyimpan koordinat fisik dan file 
             'status' => 'success',
             'message' => 'Arsip berhasil dicatat ke repositori.',
         ]);
+
+    $idArsip = $response->json('data.arsip.id_arsip');
+    Sanctum::actingAs($pm);
+    $this->getJson("/api/archive/{$idArsip}")->assertStatus(200);
+    $this->get("/api/archive/{$idArsip}/file")->assertStatus(200);
+
+    Sanctum::actingAs($keuangan);
 
     expect($response->json('data.label_stiker'))->toContain('LABEL-ARS-HBR-');
 
@@ -295,7 +323,7 @@ test('UC-02 & SD-07: pencarian arsip berhasil (200) dan mengembalikan 404 saat t
         'jenis_transaksi' => 'Kuitansi Pembayaran',
         'pihak_penyedia' => 'CV Sumber Rejeki',
         'judul_dokumen' => 'Kuitansi Sewa Alat Berat Excavator',
-        'jenis_arsip' => 'Kuitansi',
+        'jenis_arsip' => 'Kwitansi',
         'tanggal_arsip' => '2026-02-20',
         'tipe_penyimpanan' => 'Fisik',
         'nomor_binder' => 'BND-01',

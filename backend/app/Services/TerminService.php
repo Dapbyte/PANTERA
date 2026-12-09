@@ -3,12 +3,14 @@
 namespace App\Services;
 
 use App\Models\DokumenTermin;
+use App\Models\ProgresFisik;
 use App\Models\Proyek;
 use App\Models\Termin;
 use App\Support\Tanggal;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class TerminService
@@ -83,12 +85,20 @@ class TerminService
         ];
     }
 
-    public function uploadDokumen(Termin $termin, string $jenisDokumen, UploadedFile $file): DokumenTermin
-    {
+    public function uploadDokumen(
+        Termin $termin,
+        string $jenisDokumen,
+        ?UploadedFile $file,
+        ?int $idProgres = null,
+        ?string $fotoPath = null
+    ): DokumenTermin {
         $this->pastikanBelumDiajukan($termin);
 
-        $dokumen = DB::transaction(function () use ($termin, $jenisDokumen, $file) {
-            $path = $file->store('dokumen-termin', 'public');
+        $path = $file
+            ? $file->store('dokumen-termin', 'public')
+            : $this->salinFotoDariProgres($termin, $jenisDokumen, $idProgres, $fotoPath);
+
+        $dokumen = DB::transaction(function () use ($termin, $jenisDokumen, $path) {
             $lama = DokumenTermin::where('id_termin', $termin->id_termin)
                 ->where('jenis_dokumen', $jenisDokumen)
                 ->first();
@@ -116,6 +126,61 @@ class TerminService
         $this->sinkronkanKesiapan($termin);
 
         return $dokumen->refresh();
+    }
+
+    /**
+     * Menyalin foto dari laporan progres fisik proyek yang sama menjadi berkas termin tersendiri.
+     */
+    protected function salinFotoDariProgres(
+        Termin $termin,
+        string $jenisDokumen,
+        ?int $idProgres,
+        ?string $fotoPath
+    ): string {
+        if ($jenisDokumen !== 'foto_progres') {
+            throw ValidationException::withMessages([
+                'jenis_dokumen' => ['Pemilihan foto dari progres fisik hanya berlaku untuk dokumen foto progres.'],
+            ]);
+        }
+
+        if (! $idProgres) {
+            throw ValidationException::withMessages([
+                'file_dokumen' => ['File dokumen wajib diunggah atau pilih foto dari Progres Fisik.'],
+            ]);
+        }
+
+        $progres = ProgresFisik::find($idProgres);
+        if (! $progres || (int) $progres->id_proyek !== (int) $termin->id_proyek) {
+            throw ValidationException::withMessages([
+                'id_progres' => ['Laporan progres fisik tidak ditemukan pada proyek ini.'],
+            ]);
+        }
+
+        $available = collect($progres->foto_paths ?? [])
+            ->when($progres->path_foto, fn ($col) => $col->prepend($progres->path_foto))
+            ->filter(fn ($p) => is_string($p) && trim($p) !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($available === []) {
+            throw ValidationException::withMessages([
+                'id_progres' => ['Laporan progres fisik ini belum memiliki foto dokumentasi.'],
+            ]);
+        }
+
+        $selectedPath = $fotoPath ?: $available[0];
+        if (! in_array($selectedPath, $available, true) || ! Storage::disk('public')->exists($selectedPath)) {
+            throw ValidationException::withMessages([
+                'foto_path' => ['Foto progres fisik tidak ditemukan di penyimpanan.'],
+            ]);
+        }
+
+        $ext = pathinfo($selectedPath, PATHINFO_EXTENSION) ?: 'jpg';
+        $targetPath = 'dokumen-termin/'.Str::uuid().'.'.$ext;
+        Storage::disk('public')->copy($selectedPath, $targetPath);
+
+        return $targetPath;
     }
 
     /**

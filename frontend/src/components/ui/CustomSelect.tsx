@@ -83,7 +83,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           hasError
             ? 'border-rose-400 bg-rose-50/40 text-rose-700'
             : open
-              ? 'border-[#1877F2] bg-white text-gray-900 ring-2 ring-[#1877F2]/15'
+              ? 'border-[#245EDF] bg-white text-gray-900 ring-2 ring-[#245EDF]/15'
               : 'border-gray-200 bg-slate-50 text-gray-800 hover:border-blue-300 hover:bg-white'
         } ${disabled ? 'opacity-60 cursor-not-allowed' : ''} ${buttonClassName}`}
       >
@@ -91,7 +91,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-[#1877F2] transition-transform ${
+          className={`h-3.5 w-3.5 shrink-0 text-[#245EDF] transition-transform ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -113,7 +113,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari..."
-                  className="w-full rounded-lg border border-gray-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                  className="w-full rounded-lg border border-gray-200 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
               </div>
             </div>
@@ -141,7 +141,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
                       isSelected
-                        ? 'bg-[#EAF3FF] font-semibold text-[#1877F2]'
+                        ? 'bg-[#EEF3FD] font-semibold text-[#245EDF]'
                         : 'text-gray-700 hover:bg-slate-50 hover:text-gray-900'
                     }`}
                   >
@@ -151,7 +151,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
                         <div className="truncate text-[10px] text-gray-400">{opt.description}</div>
                       )}
                     </div>
-                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#1877F2]" />}
+                    {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />}
                   </button>
                 );
               })

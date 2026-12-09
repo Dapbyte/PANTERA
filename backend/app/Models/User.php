@@ -83,14 +83,21 @@ class User extends Authenticatable
     /**
      * Helper cek peran.
      */
-    public function isAdminLapangan(): bool
+    public const ROLES = ['Administrator', 'Direktur', 'Keuangan', 'ProjectManager'];
+
+    public function isAdministrator(): bool
     {
-        return $this->peran === 'AdminLapangan';
+        return $this->peran === 'Administrator';
     }
 
-    public function isSekretarisKeuangan(): bool
+    public function isProjectManager(): bool
     {
-        return $this->peran === 'SekretarisKeuangan';
+        return $this->peran === 'ProjectManager';
+    }
+
+    public function isKeuangan(): bool
+    {
+        return $this->peran === 'Keuangan';
     }
 
     public function isDirektur(): bool
@@ -99,32 +106,40 @@ class User extends Authenticatable
     }
 
     /**
-     * Cek apakah user diizinkan mengakses suatu proyek (GLB-14).
+     * Cek apakah user diizinkan mengakses suatu proyek (isolasi kepemilikan id_pembuat untuk PM).
      */
     public function canAccessProyek(int $idProyek): bool
     {
-        if (! $this->isAdminLapangan()) {
+        if ($this->isAdministrator()) {
+            return false;
+        }
+
+        if ($this->isDirektur() || $this->isKeuangan()) {
             return true;
         }
 
-        return $this->proyekAkses()
-            ->where('proyek.id_proyek', $idProyek)
+        return Proyek::where('id_proyek', $idProyek)
+            ->where('id_pembuat', $this->id_pengguna)
             ->exists();
     }
 
     /**
-     * Daftar ID proyek yang boleh diakses Admin Lapangan (atau null untuk Direktur/Keuangan).
+     * Daftar ID proyek yang boleh diakses (null untuk Direktur/Keuangan, [] untuk Administrator, milik sendiri untuk PM).
      *
      * @return list<int>|null
      */
     public function allowedProyekIds(): ?array
     {
-        if (! $this->isAdminLapangan()) {
+        if ($this->isAdministrator()) {
+            return [];
+        }
+
+        if (! $this->isProjectManager()) {
             return null;
         }
 
-        return $this->proyekAkses()
-            ->pluck('proyek.id_proyek')
+        return Proyek::where('id_pembuat', $this->id_pengguna)
+            ->pluck('id_proyek')
             ->map(fn ($id) => (int) $id)
             ->values()
             ->all();

@@ -18,7 +18,7 @@ beforeEach(function () {
 afterEach(fn () => Carbon::setTestNow());
 
 test('UC-08: admin lapangan menyimpan progres beserta foto dan menerima evaluasi', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $response = $this->postJson("/api/projects/{$this->proyek->id_proyek}/progress", [
         'tanggal_lapor' => '2026-02-14',
@@ -35,13 +35,13 @@ test('UC-08: admin lapangan menyimpan progres beserta foto dan menerima evaluasi
         ->assertJsonPath('data.early_warning.termin_berjalan.nomor_termin', 1);
 
     $progres = ProgresFisik::firstOrFail();
-    expect($progres->id_pelapor)->toBe(ProyekUji::user('AdminLapangan')->id_pengguna)
+    expect($progres->id_pelapor)->toBe(ProyekUji::user('ProjectManager')->id_pengguna)
         ->and($progres->path_foto)->toStartWith('progres/');
     Storage::disk('public')->assertExists($progres->path_foto);
 });
 
 test('UC-08: milestone termin tercapai dilaporkan saat target kumulatif terpenuhi', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $this->postJson("/api/projects/{$this->proyek->id_proyek}/progress", [
         'persentase_realisasi' => 31,
@@ -52,7 +52,7 @@ test('UC-08: milestone termin tercapai dilaporkan saat target kumulatif terpenuh
 });
 
 test('UC-08: capaian kumulatif tidak boleh turun dari laporan sebelumnya (422)', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $url = "/api/projects/{$this->proyek->id_proyek}/progress";
 
     $this->postJson($url, ['persentase_realisasi' => 20, 'deskripsi_pekerjaan' => 'Laporan A'])->assertStatus(201);
@@ -66,7 +66,7 @@ test('UC-08: capaian kumulatif tidak boleh turun dari laporan sebelumnya (422)',
 });
 
 test('UC-08: validasi menolak persentase di luar 0-100, deskripsi kosong, dan tanggal masa depan', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $url = "/api/projects/{$this->proyek->id_proyek}/progress";
 
     $this->postJson($url, ['persentase_realisasi' => 101, 'deskripsi_pekerjaan' => 'x'])
@@ -88,7 +88,7 @@ test('RBAC: hanya admin lapangan yang boleh input progres', function () {
 
     $this->postJson($url, $payload)->assertStatus(401);
 
-    foreach (['Direktur', 'SekretarisKeuangan'] as $peran) {
+    foreach (['Direktur', 'Keuangan'] as $peran) {
         Sanctum::actingAs(ProyekUji::user($peran));
         $this->postJson($url, $payload)->assertStatus(403);
     }
@@ -96,7 +96,7 @@ test('RBAC: hanya admin lapangan yang boleh input progres', function () {
 });
 
 test('proyek tidak ditemukan mengembalikan 404 dan id non-numerik tidak match route', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $this->postJson('/api/projects/9999/progress', ['persentase_realisasi' => 10, 'deskripsi_pekerjaan' => 'x'])
         ->assertStatus(404)->assertJsonPath('message', 'Proyek tidak ditemukan.');
@@ -105,12 +105,12 @@ test('proyek tidak ditemukan mengembalikan 404 dan id non-numerik tidak match ro
 });
 
 test('riwayat progres dapat dibaca semua peran, terbaru dulu', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $url = "/api/projects/{$this->proyek->id_proyek}/progress";
     $this->postJson($url, ['tanggal_lapor' => '2026-02-01', 'persentase_realisasi' => 5, 'deskripsi_pekerjaan' => 'Awal'])->assertStatus(201);
     $this->postJson($url, ['tanggal_lapor' => '2026-02-10', 'persentase_realisasi' => 12, 'deskripsi_pekerjaan' => 'Lanjut'])->assertStatus(201);
 
-    foreach (['Direktur', 'SekretarisKeuangan', 'AdminLapangan'] as $peran) {
+    foreach (['Direktur', 'Keuangan', 'ProjectManager'] as $peran) {
         Sanctum::actingAs(ProyekUji::user($peran));
         $this->getJson($url)->assertStatus(200)
             ->assertJsonCount(2, 'data')
@@ -122,7 +122,7 @@ test('riwayat progres dapat dibaca semua peran, terbaru dulu', function () {
 
 test('input progres menyimpan estimasi_kerugian ke termin berjalan', function () {
     Carbon::setTestNow('2026-03-01');
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $url = "/api/projects/{$this->proyek->id_proyek}/progress";
 
     $this->postJson($url, ['tanggal_lapor' => '2026-02-01', 'persentase_realisasi' => 5, 'deskripsi_pekerjaan' => 'A'])->assertStatus(201);

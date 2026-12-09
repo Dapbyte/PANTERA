@@ -1,18 +1,18 @@
 <div align="center">
-  <img src="https://i.ibb.co/rGXgMkw4/pantera.png" alt="Logo PANTERA" width="180" />
+  <img src="frontend/public/logo-pantera-blue.png" alt="Logo PANTERA" width="160" />
   <h1>PANTERA</h1>
   <p><strong>Aplikasi Pemantauan Arsip, Termin, dan Risiko</strong></p>
   <p>PT. Djasipa Mitra Perkasa</p>
 </div>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Status-Development-blue?style=flat-square" alt="Project status: Development" />
-  <img src="https://img.shields.io/badge/Architecture-Monorepo-6f42c1?style=flat-square" alt="Monorepo architecture" />
+  <img src="https://img.shields.io/badge/Status-Development-245EDF?style=flat-square" alt="Project status: Development" />
+  <img src="https://img.shields.io/badge/Architecture-Monorepo-1E40AF?style=flat-square" alt="Monorepo architecture" />
   <img src="https://img.shields.io/badge/Backend-Laravel%2013-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 13 backend" />
-  <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React and TypeScript frontend" />
+  <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20TS-245EDF?style=flat-square&logo=react&logoColor=white" alt="React and TypeScript frontend" />
   <img src="https://img.shields.io/badge/Database-MySQL%208.4-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL 8.4 database" />
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose" />
-  <img src="https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square&logo=pwa&logoColor=white" alt="PWA Ready" />
+  <img src="https://img.shields.io/badge/PWA-Ready-245EDF?style=flat-square&logo=pwa&logoColor=white" alt="PWA Ready" />
 </p>
 
 ---
@@ -34,24 +34,25 @@
 
 ## 📖 Tentang PANTERA
 
-**PANTERA** adalah sistem informasi monorepo untuk memantau dan mengendalikan aktivitas proyek konstruksi pada **PT. Djasipa Mitra Perkasa**. Aplikasi ini menghubungkan operasional di lapangan dengan manajemen kantor pusat—mencakup alur pengajuan material 3 peran terhadap pagu RAB, pencatatan progres fisik & kendala multi-foto, *early warning* Kurva S & keterlambatan termin, verifikasi berkas & penagihan SP2D, fasilitas kredit bank, serta pelacakan arsip fisik dan digital.
+**PANTERA** adalah sistem informasi monorepo untuk memantau dan mengendalikan aktivitas proyek konstruksi pada **PT. Djasipa Mitra Perkasa**. Aplikasi ini menghubungkan operasional lapangan dengan manajemen kantor pusat—mencakup pemisahan data finansial antara **Project Manager (PM)** dan **Keuangan**, pengajuan material terhadap pagu RAB, pencatatan progres fisik & kendala bergaya feed dengan foto adaptif, *early warning* Kurva S & keterlambatan termin berbasis cuaca Open-Meteo, verifikasi berkas & penagihan SP2D, fasilitas kredit bank, serta arsip keuangan berbasis folder.
 
 | Aktor | Peran Utama |
 | :--- | :--- |
-| **Direktur** | Registrasi & ubah proyek, kontrak, pagu RAB, jadwal termin (auto-hitung `%`), atur penugasan proyek per Admin Lapangan, kelola akun pekerja (sandi sementara otomatis, wajib ganti sandi perdana, ubah peran, hapus), persetujuan akhir pengajuan material & PO (tanpa batas nominal), pemantauan progres/kendala/risiko, serta pengelolaan penuh arsip (termasuk hapus). |
-| **Sekretaris / Keuangan** | Review pengajuan material dari lapangan (input ketersediaan vendor, vendor pengganti, harga satuan, skema Kas/Kredit), verifikasi 4 berkas checklist termin dengan pratinjau dokumen inline, pemantauan Kurva S & *Early Warning*, penagihan ke Dinas / koreksi / pencatatan SP2D, kelola fasilitas kredit & Mitra Bank dinamis, ekspor laporan performa `.xlsx`, serta pencatatan arsip. |
-| **Admin Lapangan** | Akses proyek terbatas sesuai penugasan Direktur, pengajuan kebutuhan material (volume & satuan tanpa melihat/input nominal harga), input progres fisik & laporan kendala dengan multi-foto (kamera/galeri) serta prakiraan cuaca 7 hari, unggah 4 berkas checklist termin, dan pencatatan arsip (*append-only* & ubah lokasi fisik tanpa izin hapus). |
+| **Administrator** | Pengelolaan akun pengguna penuh (CRUD akun, ubah peran, aktif/nonaktif, reset sandi sementara) serta **Alih PM** untuk memindahkan kepemilikan proyek antar Project Manager. |
+| **Direktur** | Pemantauan seluruh proyek, persetujuan akhir pengajuan material & PO (tanpa batas nominal), pengawasan *Early Warning*, **Alih PM**, serta akses baca & kustomisasi warna folder arsip keuangan. |
+| **Keuangan** | Pengisian seluruh data finansial proyek dari PM (nilai kontrak, pagu RAB, jadwal termin), review pengajuan material (vendor, harga satuan, skema Kas/Kredit), verifikasi 4 berkas checklist termin, penagihan ke Dinas & pencatatan SP2D, pengelolaan fasilitas kredit & Mitra Bank, ekspor laporan `.xlsx`, serta pengelolaan penuh arsip keuangan & warna folder. |
+| **Project Manager (PM)** | Pembuatan proyek non-finansial (terisolasi per pembuat), pengajuan kebutuhan material (volume & satuan tanpa angka uang), input progres fisik & kendala multi-foto dengan prakiraan cuaca Open-Meteo (`Per Hari` & `Per Jam`), unggah 4 berkas termin (termasuk ambil langsung dari foto progres fisik), serta akses baca/unduh arsip keuangan. |
 
 ---
 
 ## ✨ Fitur Utama
 
-- **Alur Pengajuan Material 3-Peran & Peringatan Over-RAB:** Admin Lapangan mengajukan item dan volume kebutuhan lapangan → Sekretaris/Keuangan melengkapi ketersediaan vendor, vendor pengganti, harga satuan, dan sumber dana (`Kas` / `Kredit`) dengan deteksi otomatis **Over-RAB** terhadap pagu → Direktur memberikan persetujuan akhir atau penolakan.
-- **Progres Fisik, Kendala Multi-Foto & Prakiraan Cuaca:** Pencatatan progres kumulatif dan laporan kendala proyek dengan lampiran beberapa foto sekaligus (langsung dari kamera maupun galeri) serta informasi prakiraan cuaca 7 hari.
-- **Checklist Termin, Verifikasi Berkas & Penagihan SP2D:** Pengunggahan 4 dokumen wajib termin oleh lapangan, pratinjau file inline dan verifikasi per berkas oleh Keuangan, hingga alur pengajuan tagihan ke Dinas, koreksi berkas, dan pencatatan pencairan SP2D.
-- **Early Warning Kurva S, Kredit Bank & Ekspor `.xlsx`:** Pemantauan deviasi progres (Kurva S) dan risiko keterlambatan termin, pencatatan fasilitas kredit perbankan dengan daftar Mitra Bank yang dapat dikelola secara dinamis, serta ekspor laporan performa proyek ke format `.xlsx`.
-- **Arsip Hibrida (Fisik & Digital) Bergaya Folder:** Organisasi arsip berbasis folder dan filter proyek, pratinjau dokumen PDF/gambar inline dengan zoom, pencatatan lokasi rak/ordner fisik, serta batasan hak akses per peran.
-- **Realtime Sync, Notifikasi Badge & Dukungan PWA:** Sinkronisasi otomatis melalui TanStack Query, badge notifikasi lintas peran, kontrol akses berbasis peran (RBAC) + penugasan proyek, dan dukungan *Progressive Web App* (`vite-plugin-pwa`).
+- **Pemisahan Data Finansial (PM vs Keuangan):** Project Manager membuat proyek tanpa input angka keuangan dan hanya melihat proyek miliknya sendiri; proyek berstatus *Menunggu Data Keuangan* hingga Keuangan melengkapi nilai kontrak, pagu RAB, dan jadwal termin.
+- **Alur Pengajuan Material & Peringatan Over-RAB:** PM mengajukan item dan volume kebutuhan lapangan → Keuangan melengkapi ketersediaan vendor, harga satuan, dan sumber dana (`Kas` / `Kredit`) dengan deteksi otomatis **Over-RAB** → Direktur memberikan persetujuan akhir atau penolakan.
+- **Progres Fisik, Kendala Ala Feed & Prakiraan Cuaca Open-Meteo:** Pencatatan progres & kendala dengan tab top navbar, paginasi 5 item per halaman, galeri foto adaptif portrait/landscape, akumulasi estimasi tertunda, serta widget prakiraan cuaca non-klik (`Per Hari` 7 hari dan `Per Jam` hari ini).
+- **Checklist Termin, Shortcut Foto Progres & SP2D:** PM dapat mengunggah berkas atau langsung melampirkan foto dari laporan Progres Fisik ke checklist `foto_progres`, lalu Keuangan memverifikasi berkas hingga pencairan SP2D.
+- **Early Warning Kurva S, Kredit Bank & Ekspor `.xlsx`:** Kartu *Early Warning* terstruktur dengan indikator progres terhadap target termin, faktor cuaca Open-Meteo, dampak kas (untuk Keuangan & Direktur), koordinasi kredit Mitra Bank, serta ekspor laporan performa ke `.xlsx`.
+- **Arsip Keuangan Berbasis Folder & UI Adaptif:** Organisasi arsip per folder proyek (warna folder dapat dikustomisasi oleh Direktur & Keuangan), pratinjau PDF/gambar inline, sidebar desktop yang dapat dilipat (*collapsible* dengan penyimpanan `localStorage`), serta animasi Motion khusus desktop dan bottom bar mobile beranimasi.
 
 ---
 
@@ -77,7 +78,7 @@ PANTERA/
 ```
 
 - **Backend:** Laravel 13 (`PHP >= 8.3`), Laravel Sanctum, Pest 5, Larastan (PHPStan), dan Laravel Pint.
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router v8, TanStack Query v5, React Hook Form + Zod, Recharts, Lucide React, `vite-plugin-pwa`, dan Vitest.
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4, Motion (`motion/react`), React Router v8, TanStack Query v5, React Hook Form + Zod, Recharts, Lucide React, `vite-plugin-pwa`, dan Vitest.
 
 ---
 
@@ -176,7 +177,7 @@ docker compose exec backend php artisan migrate --seed
 ```
 
 > [!NOTE]
-> Perintah `--seed` mengisi 3 akun awal aplikasi serta 5 Mitra Bank default. Untuk mereset database lokal ke kondisi awal yang bersih, jalankan `docker compose exec backend php artisan migrate:fresh --seed`.
+> Perintah `--seed` mengisi 4 akun awal aplikasi (Administrator, Direktur, Keuangan, Project Manager) serta 5 Mitra Bank default. Untuk mengisi data demo proyek, termin, arsip, dan kendala, jalankan `docker compose exec backend php artisan db:seed --class=DemoDataSeeder`. Untuk mereset database lokal ke kondisi awal yang bersih, jalankan `docker compose exec backend php artisan migrate:fresh --seed`.
 
 ### Langkah 5: Akses Aplikasi
 
@@ -260,9 +261,10 @@ Menjalankan `php artisan migrate --seed` akan mengisi akun demo awal dari `backe
 
 | Peran | Nama | Email | Password Default |
 | :--- | :--- | :--- | :--- |
+| **Administrator** | Administrator Sistem | `admin@pantera.id` | `password123` |
 | **Direktur** | Daniel Sipahutar | `direktur@pantera.id` | `password123` |
-| **Sekretaris / Keuangan** | Rita | `keuangan@pantera.id` | `password123` |
-| **Admin Lapangan** | Odd Dellarobia | `lapangan@pantera.id` | `password123` |
+| **Keuangan** | Rita | `keuangan@pantera.id` | `password123` |
+| **Project Manager** | Odd Dellarobia | `pm@pantera.id` | `password123` |
 
 Selain akun pengguna, `DatabaseSeeder` juga mengisi 5 **Mitra Bank** default untuk fasilitas kredit konstruksi: `Bank BNI`, `Bank BCA`, `Bank BRI`, `Bank BTN`, dan `Bank Jatim`.
 
@@ -301,7 +303,7 @@ Setelah menjalankan aplikasi (baik via Docker maupun Manual), lakukan verifikasi
 
    # Jika menggunakan Manual Lokal (dari folder frontend/):
    npm run lint    # ESLint
-   npm test        # Vitest (6 file / 18 tests)
+   npm test        # Vitest (11 file / 44 tests)
    npm run build   # Pengecekan TypeScript (tsc -b) + production & PWA build
    ```
 

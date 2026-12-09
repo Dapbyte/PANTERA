@@ -20,12 +20,15 @@ class KendalaLapangan extends Model
 
     protected $fillable = [
         'id_progres',
+        'id_proyek',
+        'judul_kendala',
         'tanggal_kejadian',
         'kategori_kendala',
         'tingkat_keparahan',
         'deskripsi_kendala',
         'estimasi_hari_tertunda',
         'status_penanganan',
+        'penanggung_jawab',
         'tanggal_resolved',
         'catatan_penyelesaian',
         'path_foto',
@@ -40,6 +43,11 @@ class KendalaLapangan extends Model
             'estimasi_hari_tertunda' => 'integer',
             'foto_paths' => 'array',
         ];
+    }
+
+    public function proyek(): BelongsTo
+    {
+        return $this->belongsTo(Proyek::class, 'id_proyek', 'id_proyek');
     }
 
     public function progresFisik(): BelongsTo

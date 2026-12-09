@@ -115,7 +115,7 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
         type="button"
         aria-label={`Kurangi ${label}`}
         onClick={() => step(-1)}
-        className="rounded-lg p-1 text-gray-400 hover:bg-blue-50 hover:text-[#1877F2]"
+        className="rounded-lg p-1 text-gray-400 hover:bg-blue-50 hover:text-[#245EDF]"
       >
         <ChevronUp className="h-4 w-4" />
       </button>
@@ -132,7 +132,7 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
               onClick={() => onSelect(item.value)}
               className={`w-full py-1.5 text-center transition ${
                 isCenter
-                  ? 'bg-[#EAF3FF] font-bold text-sm text-[#1877F2] border-y border-blue-200'
+                  ? 'bg-[#EEF3FD] font-bold text-sm text-[#245EDF] border-y border-blue-200'
                   : Math.abs(offset) === 1
                     ? 'text-xs font-medium text-gray-500 hover:text-gray-800'
                     : 'text-[11px] text-gray-300 hover:text-gray-500'
@@ -148,7 +148,7 @@ const WheelColumn: React.FC<WheelColumnProps> = ({
         type="button"
         aria-label={`Tambah ${label}`}
         onClick={() => step(1)}
-        className="rounded-lg p-1 text-gray-400 hover:bg-blue-50 hover:text-[#1877F2]"
+        className="rounded-lg p-1 text-gray-400 hover:bg-blue-50 hover:text-[#245EDF]"
       >
         <ChevronDown className="h-4 w-4" />
       </button>
@@ -244,7 +244,7 @@ export const WheelDatePicker: React.FC<WheelDatePickerProps> = ({
           } ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
         >
           <span className="flex items-center gap-2 truncate">
-            <Calendar className="h-3.5 w-3.5 shrink-0 text-[#1877F2]" />
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
             <span className={value ? 'font-medium text-gray-800' : 'text-gray-400'}>
               {value ? formatTanggal(value) : placeholder}
             </span>
@@ -280,7 +280,7 @@ export const WheelDatePicker: React.FC<WheelDatePickerProps> = ({
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-gray-900">{ariaLabel}</h3>
-                <p className="text-[11px] font-medium text-[#1877F2]">
+                <p className="text-[11px] font-medium text-[#245EDF]">
                   {formatTanggal(toIsoString(draftYear, draftMonth, safeDay))}
                 </p>
               </div>
@@ -319,7 +319,7 @@ export const WheelDatePicker: React.FC<WheelDatePickerProps> = ({
               <button
                 type="button"
                 onClick={setToday}
-                className="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#1877F2] hover:bg-blue-100"
+                className="rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#245EDF] hover:bg-blue-100"
               >
                 Hari Ini
               </button>
@@ -334,7 +334,7 @@ export const WheelDatePicker: React.FC<WheelDatePickerProps> = ({
                 <button
                   type="button"
                   onClick={applyDate}
-                  className="rounded-full bg-[#1877F2] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600"
+                  className="rounded-full bg-[#245EDF] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600"
                 >
                   Pilih
                 </button>

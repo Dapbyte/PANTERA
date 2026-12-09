@@ -9,26 +9,14 @@ import {
   type TerminListItem,
 } from '../../services';
 import { formatRupiahCompact, formatTanggal } from '../../lib/formatters';
-import { SkeletonTable } from '../ui';
+import { SkeletonTable, StatusIndicator } from '../ui';
+import { getTerminStatusProps } from '../../lib/statusMaps';
 import { PhotoThumbnailGrid } from './MultiPhotoPicker';
 import { normalizeFotoPaths } from '../../lib/mediaHelpers';
 import { Activity, AlertTriangle, Banknote, CheckCircle2, Info } from 'lucide-react';
 
 interface ProjectMonitoringPanelProps {
   proyekId: number;
-}
-
-function getTerminStatusBadge(status: TerminListItem['status_penagihan']) {
-  switch (status) {
-    case 'SP2D cair':
-      return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-    case 'Siap serah':
-      return 'bg-amber-100 text-amber-900 border border-amber-200';
-    case 'Diajukan ke Dinas':
-      return 'bg-sky-50 text-sky-700 border border-sky-200';
-    default:
-      return 'bg-gray-100 text-gray-600 border border-gray-200';
-  }
 }
 
 /**
@@ -55,7 +43,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
     <div className="space-y-5 text-xs">
       {/* Penjelasan peran Progres & Kendala vs Termin agar tidak rancu (A4) */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5 text-slate-700">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1877F2]" />
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#245EDF]" />
         <div className="space-y-0.5 text-[11px] leading-relaxed">
           <strong className="text-gray-900">Keterkaitan Data Lapangan &amp; Termin:</strong>
           <p>
@@ -93,13 +81,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
                   <span className="font-bold text-gray-900">
                     Termin {t.nomor_termin} ({t.target_persentase}%)
                   </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${getTerminStatusBadge(
-                      t.status_penagihan
-                    )}`}
-                  >
-                    {t.status_penagihan}
-                  </span>
+                  <StatusIndicator {...getTerminStatusProps(t.status_penagihan)} size="xs" />
                 </div>
                 <div className="font-mono text-sm font-bold text-gray-900">
                   {formatRupiahCompact(t.nilai_tagihan)}
@@ -125,7 +107,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
         <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
             <div className="flex items-center gap-2 font-bold text-gray-900">
-              <Activity className="h-4 w-4 text-[#1877F2]" />
+              <Activity className="h-4 w-4 text-[#245EDF]" />
               <span>Riwayat Progres Fisik ({progressList.length})</span>
             </div>
           </div>
@@ -134,7 +116,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
             <SkeletonTable rows={3} cols={2} />
           ) : progressList.length === 0 ? (
             <div className="rounded-xl border border-gray-100 bg-slate-50 p-6 text-center text-gray-400">
-              Belum ada laporan progres fisik yang diunggah Admin Lapangan.
+              Belum ada laporan progres fisik yang diunggah Project Manager.
             </div>
           ) : (
             <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin">
@@ -146,7 +128,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
                     className="space-y-2.5 rounded-2xl border border-gray-100 bg-slate-50/70 p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-full bg-[#1877F2] px-2.5 py-0.5 font-bold text-white">
+                      <span className="rounded-full bg-[#245EDF] px-2.5 py-0.5 font-bold text-white">
                         {prog.persentase_realisasi}%
                       </span>
                       <span className="text-[11px] text-gray-500">
@@ -201,7 +183,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-gray-900">
-                        {k.kategori_kendala} • {k.tingkat_keparahan} ({k.estimasi_hari_tertunda} hari)
+                        {k.judul_kendala || k.kategori_kendala}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
@@ -215,8 +197,21 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
                       </span>
                     </div>
 
-                    <div className="text-[11px] text-gray-500">
-                      Kejadian: {formatTanggal(k.tanggal_kejadian)}
+                    <div className="grid grid-cols-2 gap-1 text-[11px] text-gray-600">
+                      <div>
+                        <span className="text-gray-400">Tingkat Keparahan:</span>{' '}
+                        <strong>{k.tingkat_keparahan}</strong> ({k.estimasi_hari_tertunda} hari)
+                      </div>
+                      <div>
+                        <span className="text-gray-400">Tanggal:</span>{' '}
+                        {formatTanggal(k.tanggal_kejadian)}
+                      </div>
+                      {k.penanggung_jawab && (
+                        <div className="col-span-2">
+                          <span className="text-gray-400">Penanggung Jawab:</span>{' '}
+                          {k.penanggung_jawab}
+                        </div>
+                      )}
                     </div>
 
                     <p className="leading-relaxed text-gray-800">{k.deskripsi_kendala}</p>

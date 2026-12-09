@@ -75,9 +75,9 @@ export const DownloadPerformanceReportButton: React.FC<DownloadPerformanceReport
       className={`${baseClass} ${className}`}
     >
       {downloading ? (
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1877F2]" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#245EDF]" />
       ) : (
-        <Download className="h-3.5 w-3.5 text-[#1877F2]" />
+        <Download className="h-3.5 w-3.5 text-[#245EDF]" />
       )}
       <span>{downloading ? 'Menyiapkan .xlsx…' : label}</span>
     </button>

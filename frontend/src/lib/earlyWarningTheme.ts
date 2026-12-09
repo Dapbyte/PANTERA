@@ -22,11 +22,11 @@ export function getEarlyWarningTone(status: EarlyWarningStatus) {
       };
     case 'Kritis':
       return {
-        cardBg: 'bg-rose-600 text-white shadow-rose-500/20',
-        cardSubtext: 'text-rose-50',
-        badge: 'bg-rose-50 text-rose-700 border border-rose-200',
-        banner: 'bg-rose-50/90 border-rose-200 text-rose-900',
-        dot: 'bg-rose-200 ring-rose-100/50',
+        cardBg: 'bg-[#B91C1C] text-white shadow-red-900/20',
+        cardSubtext: 'text-red-50',
+        badge: 'bg-rose-50 text-[#991B1B] border border-rose-200',
+        banner: 'bg-rose-50/90 border-rose-200 text-[#7F1D1D]',
+        dot: 'bg-red-200 ring-red-100/50',
         label: 'Kritis',
       };
   }

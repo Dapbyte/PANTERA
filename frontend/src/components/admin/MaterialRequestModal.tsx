@@ -208,7 +208,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
         noValidate
         onClick={(e) => e.stopPropagation()}
         style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-gray-100 bg-white shadow-2xl transition-transform sm:rounded-3xl"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gray-100 bg-white shadow-2xl transition-transform sm:rounded-3xl text-sm"
       >
         {/* Interactive Drag / Tap Handle Bar untuk Mobile Bottom Sheet (LAP-01) */}
         <div
@@ -320,7 +320,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                 value={catatanLapangan}
                 onChange={(e) => setCatatanLapangan(e.target.value)}
                 placeholder="Misal: Untuk pengecoran pilar"
-                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 text-xs text-gray-800 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 text-xs text-gray-800 focus:border-[#245EDF] focus:bg-white focus:outline-none"
               />
             </div>
           </div>
@@ -360,7 +360,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
                     className={`w-full rounded-xl border bg-white px-3 py-2 text-xs text-gray-800 focus:outline-none ${
                       fieldErrors[`nama_${idx}`]
                         ? 'border-rose-400'
-                        : 'border-gray-200 focus:border-[#1877F2]'
+                        : 'border-gray-200 focus:border-[#245EDF]'
                     }`}
                   />
                   <FieldError message={fieldErrors[`nama_${idx}`]} />
@@ -404,7 +404,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
           <button
             type="button"
             onClick={handleAddItem}
-            className="flex w-full items-center justify-center gap-1 rounded-full border border-gray-300 py-2.5 text-xs font-semibold text-[#1877F2] hover:bg-blue-50"
+            className="flex w-full items-center justify-center gap-1 rounded-full border border-gray-300 py-2.5 text-xs font-semibold text-[#245EDF] hover:bg-blue-50"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Tambah item</span>
@@ -420,7 +420,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
             <button
               type="submit"
               disabled={submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1877F2] py-3 text-xs font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#245EDF] py-3 text-xs font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" />
               <span>

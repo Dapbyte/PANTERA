@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   archiveService,
+  authService,
   projectService,
   type ArchiveDetailResponseData,
   type ArchivePaginatedResponse,
@@ -15,22 +17,31 @@ import { formatTanggal } from '../../lib/formatters';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { DEFAULT_FOLDER_COLOR } from '../../lib/folderTheme';
+import { ProjectFolderCard } from './ProjectFolderCard';
 import { formatFileSize } from '../../lib/mediaHelpers';
 import {
+  JENIS_ARSIP_KEUANGAN,
+  type ArchiveCategoriesResponse,
+} from '../../types/contracts';
+import {
+  ActionMenu,
   CustomSelect,
   FieldError,
+  FloatingAddButton,
   SkeletonCards,
   SkeletonTable,
+  StatusIndicator,
   WheelDatePicker,
+  type ActionMenuItem,
 } from '../ui';
 import {
   Search,
+  SlidersHorizontal,
   Trash2,
   Plus,
   X,
   FolderArchive,
-  Folder,
-  FolderOpen,
   FileText,
   Printer,
   Edit3,
@@ -39,24 +50,95 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   MapPin,
   Eye,
   ExternalLink,
-  LayoutGrid,
-  List,
   ZoomIn,
   ZoomOut,
+  User as UserIcon,
+  Building2,
+  Layers,
+  BookOpen,
+  Cloud,
+  StickyNote,
 } from 'lucide-react';
+
+const FOLDER_COLORS_STORAGE_KEY = 'pantera_archive_folder_colors_v1';
+
+function readStoredFolderColors(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(FOLDER_COLORS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.fromEntries(
+        Object.entries(parsed as Record<string, unknown>).filter(
+          (entry): entry is [string, string] =>
+            typeof entry[1] === 'string' && /^#[0-9A-Fa-f]{6}$/.test(entry[1])
+        )
+      );
+    }
+  } catch {
+    // Abaikan error storage di browser terbatas
+  }
+  return {};
+}
+
+function saveStoredFolderColors(colors: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(FOLDER_COLORS_STORAGE_KEY, JSON.stringify(colors));
+  } catch {
+    // Abaikan error storage di browser terbatas
+  }
+}
+
+function getUploaderInitials(nama?: string | null): string {
+  if (!nama) return '??';
+  const parts = nama.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[1][0] ?? ''}`.toUpperCase();
+}
+
+function getUploaderRoleMeta(peran?: string | null): { label: string; badgeClass: string; avatarClass: string } {
+  switch (peran) {
+    case 'ProjectManager':
+      return {
+        label: 'PM',
+        badgeClass: 'bg-amber-50 text-amber-700',
+        avatarClass: 'bg-amber-100 text-amber-800',
+      };
+    case 'Keuangan':
+      return {
+        label: 'Keuangan',
+        badgeClass: 'bg-emerald-50 text-emerald-700',
+        avatarClass: 'bg-emerald-100 text-emerald-800',
+      };
+    case 'Direktur':
+      return {
+        label: 'Direktur',
+        badgeClass: 'bg-blue-50 text-[#245EDF]',
+        avatarClass: 'bg-blue-100 text-[#245EDF]',
+      };
+    default:
+      return {
+        label: peran || 'Staf',
+        badgeClass: 'bg-slate-100 text-slate-700',
+        avatarClass: 'bg-slate-200 text-slate-700',
+      };
+  }
+}
 
 interface ArchiveWorkspaceProps {
   allowCreate?: boolean;
   allowDelete?: boolean;
   allowEditLocation?: boolean;
+  allowEditFolderColor?: boolean;
 }
 
-const JENIS_ARSIP_OPTIONS = ['Berita Acara', 'Kwitansi', 'Kontrak', 'Faktur', 'Surat'];
+const JENIS_ARSIP_OPTIONS = [...JENIS_ARSIP_KEUANGAN];
 
 interface UploadedArchiveFileCardProps {
   file: File;
@@ -105,7 +187,7 @@ const UploadedArchiveFileCard: React.FC<UploadedArchiveFileCardProps> = ({
             className="h-14 w-14 shrink-0 rounded-xl border border-blue-200 bg-white object-cover"
           />
         ) : (
-          <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-blue-200 bg-white text-[#1877F2]">
+          <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-blue-200 bg-white text-[#245EDF]">
             <FileText className="h-5 w-5" />
             <span className="mt-0.5 text-[9px] font-bold">{extLabel}</span>
           </div>
@@ -114,7 +196,7 @@ const UploadedArchiveFileCard: React.FC<UploadedArchiveFileCardProps> = ({
         <div className="min-w-0 space-y-0.5">
           <div className="truncate text-xs font-bold text-gray-900">{file.name}</div>
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-gray-500">
-            <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-[#1877F2] border border-blue-100">
+            <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-[#245EDF] border border-blue-100">
               {extLabel}
             </span>
             <span>{formatFileSize(file.size)}</span>
@@ -126,7 +208,7 @@ const UploadedArchiveFileCard: React.FC<UploadedArchiveFileCardProps> = ({
         <button
           type="button"
           onClick={onPreview}
-          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#1877F2] hover:bg-blue-50"
+          className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#245EDF] hover:bg-blue-50"
         >
           <Eye className="h-3 w-3" />
           <span>Pratinjau</span>
@@ -162,16 +244,20 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   allowCreate = true,
   allowDelete = false,
   allowEditLocation = true,
+  allowEditFolderColor = true,
 }) => {
   const queryClient = useQueryClient();
   const { confirm, showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const userRole = authService.getUserRole();
+  const canEditFolderColor =
+    allowEditFolderColor &&
+    (userRole === null || userRole === 'Direktur' || userRole === 'Keuangan');
 
-  // Filter, folder view, sort & pagination state (ARS-03..06, 3.1 Arsip Folder & Filter Proyek)
+  // Filter, slider folder, sort & pagination state (ARS-03..06)
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filterProjectId, setFilterProjectId] = useState('');
-  const [viewMode, setViewMode] = useState<'folder' | 'list'>('folder');
   const [jenisArsip, setJenisArsip] = useState('');
   const [tipePenyimpanan, setTipePenyimpanan] = useState('');
   const [lokasiFisik, setLokasiFisik] = useState('');
@@ -180,6 +266,28 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   const [perPage, setPerPage] = useState<'10' | '25' | '50' | 'all'>('10');
   const [page, setPage] = useState(1);
   const [localPreviewOpen, setLocalPreviewOpen] = useState(false);
+  const [mobileFolderViewId, setMobileFolderViewId] = useState<string>('');
+
+  // Kustom warna folder per proyek (tersimpan di localStorage)
+  const [folderColors, setFolderColors] = useState<Record<string, string>>(() =>
+    readStoredFolderColors()
+  );
+
+  // Popover filter repositori arsip
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filterCoords, setFilterCoords] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
+
+  // Kontrol slide horizontal folder proyek
+  const folderTrackRef = useRef<HTMLDivElement>(null);
+  const prevSlideBtnRef = useRef<HTMLButtonElement>(null);
+  const nextSlideBtnRef = useRef<HTMLButtonElement>(null);
+  const [canSlidePrev, setCanSlidePrev] = useState(false);
+  const [canSlideNext, setCanSlideNext] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -231,6 +339,22 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     queryFn: () => projectService.getProjects(),
   });
 
+  const { data: categoriesData } = useQuery<ArchiveCategoriesResponse>({
+    queryKey: ['archives', 'categories'],
+    queryFn: () => archiveService.getCategories(),
+  });
+
+  const filterJenisOptions = [
+    ...(categoriesData?.baru ?? JENIS_ARSIP_OPTIONS).map((opt) => ({
+      value: opt,
+      label: opt,
+    })),
+    ...(categoriesData?.lama ?? []).map((opt) => ({
+      value: opt,
+      label: `${opt} (Arsip Lama)`,
+    })),
+  ];
+
   const archives = archiveData?.items ?? [];
   const meta = archiveData?.meta ?? { current_page: 1, last_page: 1, per_page: 10, total: 0 };
 
@@ -275,8 +399,8 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   const [formProjectId, setFormProjectId] = useState<string>('');
   const [formJudul, setFormJudul] = useState('');
   const [formNomorSurat, setFormNomorSurat] = useState('');
-  const [formJenisArsip, setFormJenisArsip] = useState('Berita Acara');
-  const [formJenisTransaksi, setFormJenisTransaksi] = useState('Administrasi Proyek');
+  const [formJenisArsip, setFormJenisArsip] = useState('Nota');
+  const [formJenisTransaksi, setFormJenisTransaksi] = useState('Pembelian Material');
   const [formPihakPenyedia, setFormPihakPenyedia] = useState('');
   const [formTanggal, setFormTanggal] = useState(() => new Date().toISOString().slice(0, 10));
   const [formTipe, setFormTipe] = useState<StorageType>('Hibrida');
@@ -478,9 +602,8 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
     // ARS-10: Digital Murni dan Hibrida wajib mengunggah file
     if (formTipe !== 'Fisik' && !formFile) {
-      errs.file = `Berkas digital wajib diunggah untuk tipe ${
-        formTipe === 'Digital' ? 'Digital Murni' : 'Hibrida'
-      }.`;
+      errs.file = `Berkas digital wajib diunggah untuk tipe ${formTipe === 'Digital' ? 'Digital Murni' : 'Hibrida'
+        }.`;
     }
 
     if (Object.values(errs).some(Boolean)) {
@@ -527,34 +650,177 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     }
   };
 
-  const getLokasiLabel = (item: ArsipDokumen) => {
-    const loc = item.lokasi_arsip_fisik;
-    if (!loc) return item.tipe_penyimpanan === 'Digital' ? 'Digital Only' : '—';
-    const rakTrim = loc.nomor_rak.trim();
-    const binderTrim = loc.nomor_binder.trim();
-    const rakLabel = /^rak\b/i.test(rakTrim) ? rakTrim : `Rak ${rakTrim}`;
-    const binderLabel = /^binder\b/i.test(binderTrim) ? binderTrim : `Binder ${binderTrim}`;
-    return `${loc.ruang_simpan} • ${rakLabel} • ${binderLabel}`;
-  };
+  const stripPrefix = (raw: string, prefix: 'rak' | 'binder') =>
+    raw.trim().replace(new RegExp(`^${prefix}\\s*[:.-]?\\s*`, 'i'), '').trim() || raw.trim();
 
-  const getTipeBadge = (tipe: StorageType) => {
+  const getStorageIndicatorProps = (tipe: StorageType) => {
     switch (tipe) {
       case 'Hibrida':
-        return 'bg-blue-50 text-[#1877F2] border border-blue-200';
+        return { label: tipe, tone: 'info' as const };
       case 'Fisik':
-        return 'bg-amber-50 text-amber-700 border border-amber-200';
+        return { label: tipe, tone: 'warning' as const };
       case 'Digital':
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
+        return { label: tipe, tone: 'success' as const };
     }
   };
 
-  const digitalCount = archives.filter((a) => Boolean(a.path_digital)).length;
+  const updateSlideBounds = useCallback(() => {
+    const el = folderTrackRef.current;
+    if (!el) {
+      setCanSlidePrev(false);
+      setCanSlideNext(false);
+      return;
+    }
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    const prevAllowed = el.scrollLeft > 4;
+    const nextAllowed = maxScroll - el.scrollLeft > 4;
+
+    if (!prevAllowed && document.activeElement === prevSlideBtnRef.current && nextAllowed) {
+      nextSlideBtnRef.current?.focus();
+    } else if (!nextAllowed && document.activeElement === nextSlideBtnRef.current && prevAllowed) {
+      prevSlideBtnRef.current?.focus();
+    }
+
+    setCanSlidePrev(prevAllowed);
+    setCanSlideNext(nextAllowed);
+  }, []);
+
+  useEffect(() => {
+    if (!isFilterOpen) return;
+
+    const updateFilterPosition = () => {
+      const btn = filterBtnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const width = Math.min(360, window.innerWidth - 24);
+      const estimatedHeight = 460;
+      const rawLeft = rect.right - width;
+      const clampedLeft = Math.max(12, Math.min(rawLeft, window.innerWidth - width - 12));
+      const openUpward =
+        window.innerHeight - rect.bottom < estimatedHeight + 12 &&
+        rect.top > estimatedHeight + 12;
+      const top = openUpward
+        ? Math.max(12, rect.top - estimatedHeight - 8)
+        : Math.min(window.innerHeight - estimatedHeight - 12, rect.bottom + 8);
+      setFilterCoords({ top, left: clampedLeft });
+    };
+
+    updateFilterPosition();
+
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (filterBtnRef.current?.contains(target) || filterPopoverRef.current?.contains(target)) {
+        return;
+      }
+      setIsFilterOpen(false);
+    };
+
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFilterOpen(false);
+        filterBtnRef.current?.focus();
+      }
+    };
+
+    const handleViewport = () => setIsFilterOpen(false);
+
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', handleViewport);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', handleViewport);
+    };
+  }, [isFilterOpen]);
+
+  const slideFolders = (direction: 'prev' | 'next') => {
+    const el = folderTrackRef.current;
+    if (!el) return;
+    const step = Math.max(248, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({
+      left: direction === 'next' ? step : -step,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  };
+
+  const handleSetFolderColor = (projectId: number, hex: string) => {
+    setFolderColors((prev) => {
+      const next = { ...prev, [String(projectId)]: hex };
+      saveStoredFolderColors(next);
+      return next;
+    });
+  };
+
+  const handleResetFolderColor = (projectId: number) => {
+    setFolderColors((prev) => {
+      const next = { ...prev };
+      delete next[String(projectId)];
+      saveStoredFolderColors(next);
+      return next;
+    });
+  };
+
+  const buildArchiveActions = (item: ArsipDokumen): ActionMenuItem[] => {
+    const items: ActionMenuItem[] = [
+      {
+        key: 'detail',
+        label: 'Rincian',
+        icon: <FileText className="h-4 w-4 text-[#245EDF]" />,
+        onClick: () => void handleOpenDetail(item),
+      },
+    ];
+    if (allowDelete) {
+      items.push({
+        key: 'delete',
+        label: 'Hapus',
+        icon: <Trash2 className="h-4 w-4" />,
+        variant: 'danger',
+        onClick: () => void handleDelete(item),
+      });
+    }
+    return items;
+  };
+
   const serverError = queryError ? extractApiError(queryError, 'Gagal memuat daftar arsip.') : null;
-  const activeProject = projects.find((p) => String(p.id_proyek) === filterProjectId) ?? null;
-  const hasSearchOrAttrFilter = Boolean(
-    filterProjectId || debouncedSearch || jenisArsip || tipePenyimpanan || debouncedLokasi
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const isSearchSynced = Boolean(
+    normalizedSearch && debouncedSearch.toLowerCase() === normalizedSearch
   );
-  const showFolderGrid = viewMode === 'folder' && !hasSearchOrAttrFilter;
+  const matchedArchiveProjectIds = new Set(
+    isSearchSynced ? archives.map((a) => a.id_proyek) : []
+  );
+  const visibleProjects = normalizedSearch
+    ? projects.filter(
+      (proj) =>
+        proj.nama_proyek.toLowerCase().includes(normalizedSearch) ||
+        proj.kode_proyek.toLowerCase().includes(normalizedSearch) ||
+        (proj.dinas_pemberi_kerja?.toLowerCase().includes(normalizedSearch) ?? false) ||
+        matchedArchiveProjectIds.has(proj.id_proyek)
+    )
+    : projects;
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(updateSlideBounds);
+    window.addEventListener('resize', updateSlideBounds);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updateSlideBounds);
+    };
+  }, [visibleProjects.length, loadingProjects, updateSlideBounds]);
+
+  const activeProject = projects.find((p) => String(p.id_proyek) === filterProjectId) ?? null;
+  const mobileActiveProject =
+    projects.find((p) => String(p.id_proyek) === mobileFolderViewId) ?? null;
+  const folderCounts = archiveData?.folder_counts ?? {};
+  const activeFilterCount =
+    (filterProjectId ? 1 : 0) +
+    (jenisArsip ? 1 : 0) +
+    (tipePenyimpanan ? 1 : 0) +
+    (debouncedLokasi ? 1 : 0) +
+    (sortOrder !== 'terbaru' ? 1 : 0);
+  const hasAnySearchOrFilter = Boolean(debouncedSearch || activeFilterCount > 0);
   const isPdfPreview =
     previewContentType.includes('pdf') ||
     (selectedDetail?.path_digital?.toLowerCase().endsWith('.pdf') ?? false);
@@ -566,13 +832,18 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1877F2] tracking-tight">
-            Arsip Proyek &amp; Dokumen
-          </h1>
-          <p className="text-xs text-gray-500">
-            Pencarian terpusat arsip fisik, digital, dan koordinat rak penyimpanan
-          </p>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF] shadow-xs">
+            <FolderArchive className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-[#245EDF] tracking-tight">
+              Repositori Arsip
+            </h1>
+            <p className="text-xs text-gray-500">
+              Kelola folder proyek, salinan digital, dan posisi rak penyimpanan keuangan
+            </p>
+          </div>
         </div>
 
         {allowCreate && (
@@ -586,7 +857,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               }
               setIsCreateOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1877F2] px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600"
+            className="hidden items-center justify-center gap-2 rounded-full bg-[#245EDF] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 md:inline-flex"
           >
             <Plus className="h-4 w-4" />
             <span>Catat Arsip Baru</span>
@@ -594,211 +865,299 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
         )}
       </div>
 
-      {/* Ringkasan Portofolio Arsip gaya Pemantauan Proyek (ARS-01) */}
-      <div>
-        <div className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-          Ringkasan Repositori
+      {/* White Search Bar + Filter Icon Button */}
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+          <Search className="h-4 w-4 shrink-0 text-gray-400" />
+          <input
+            type="search"
+            aria-label="Cari kode arsip, judul dokumen, nomor surat, atau proyek"
+            value={searchTerm}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Cari judul dokumen, nomor surat, kode arsip, atau penyedia..."
+            className="min-h-[44px] w-full flex-1 bg-white py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              aria-label="Hapus pencarian arsip"
+              onClick={() => {
+                setSearchTerm('');
+                setPage(1);
+              }}
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-slate-100 hover:text-gray-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+          <button
+            ref={filterBtnRef}
+            type="button"
+            aria-label="Filter arsip dokumen"
+            aria-haspopup="dialog"
+            aria-expanded={isFilterOpen}
+            onClick={() => setIsFilterOpen((prev) => !prev)}
+            className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${isFilterOpen || activeFilterCount > 0
+              ? 'bg-blue-50 text-[#245EDF]'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+          >
+            <SlidersHorizontal className="h-5 w-5" />
+            {activeFilterCount > 0 && (
+              <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#245EDF] px-1 text-[10px] font-bold text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
         </div>
-        {isLoading && !archiveData ? (
-          <SkeletonCards count={2} />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 max-w-3xl">
-            <div className="flex h-[118px] flex-col justify-between rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="text-[10px] font-medium uppercase tracking-wider text-gray-400">
-                Total Arsip Cocok Filter
-              </div>
-              <div className="text-3xl font-bold tracking-tight text-gray-900">
-                {meta.total} Dokumen
-              </div>
-              <div className="text-xs text-gray-400">
-                Halaman {meta.current_page} dari {meta.last_page}
-              </div>
-            </div>
 
-            <div className="flex h-[118px] flex-col justify-between rounded-2xl bg-[#1877F2] p-5 text-white shadow-md shadow-blue-500/20">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-medium uppercase tracking-wider text-white/80">
-                  Salinan Digital Pada Halaman Ini
-                </span>
-                <FolderArchive className="h-4 w-4 text-white/80" />
-              </div>
-              <div className="text-3xl font-bold tracking-tight">{digitalCount} Berkas</div>
-              <div className="text-xs text-white/80">
-                Siap pratinjau langsung &amp; unduh cepat
-              </div>
-            </div>
+        {/* Active Filter Chips */}
+        {hasAnySearchOrFilter && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {activeProject && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterProjectId('');
+                  setMobileFolderViewId('');
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-semibold text-[#245EDF] hover:bg-blue-100"
+              >
+                <span>Folder: {activeProject.nama_proyek}</span>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {jenisArsip && (
+              <button
+                type="button"
+                onClick={() => {
+                  setJenisArsip('');
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span>Jenis: {jenisArsip}</span>
+                <X className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
+            {tipePenyimpanan && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTipePenyimpanan('');
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span>Tipe: {tipePenyimpanan}</span>
+                <X className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
+            {debouncedLokasi && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLokasiFisik('');
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span>Lokasi: {debouncedLokasi}</span>
+                <X className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
+            {sortOrder !== 'terbaru' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSortOrder('terbaru');
+                  setPage(1);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <span>Urutan: Terlama</span>
+                <X className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('');
+                setFilterProjectId('');
+                setMobileFolderViewId('');
+                setJenisArsip('');
+                setTipePenyimpanan('');
+                setLokasiFisik('');
+                setSortOrder('terbaru');
+                setPage(1);
+              }}
+              className="px-2 py-1 font-semibold text-[#245EDF] hover:underline"
+            >
+              Reset Semua
+            </button>
           </div>
         )}
       </div>
 
-      {/* Filter & Search Bar + Filter Proyek + Switcher Folder/List (3.1 Arsip) */}
-      <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3 text-xs">
-          {/* Breadcrumb navigasi folder gaya Google Drive */}
-          <nav aria-label="Breadcrumb Arsip" className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setFilterProjectId('');
-                setViewMode('folder');
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold transition ${
-                !activeProject && viewMode === 'folder'
-                  ? 'bg-blue-50 text-[#1877F2]'
-                  : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
-              }`}
-            >
-              <Folder className="h-3.5 w-3.5 text-[#1877F2]" />
-              <span>Repositori Arsip</span>
-            </button>
-            {activeProject && (
-              <>
-                <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
-                <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1 font-bold text-[#1877F2]">
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  <span>
-                    {activeProject.kode_proyek} — {activeProject.nama_proyek}
-                  </span>
+      {/* Filter Popover */}
+      {isFilterOpen &&
+        createPortal(
+          <div
+            ref={filterPopoverRef}
+            role="dialog"
+            aria-label="Filter Arsip Dokumen"
+            style={{ top: filterCoords.top, left: filterCoords.left }}
+            className="fixed z-[90] w-[360px] max-w-[calc(100vw-24px)] rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_50px_rgba(15,23,42,0.18)] space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Filter Arsip</h3>
+              <button
+                type="button"
+                aria-label="Tutup filter arsip"
+                onClick={() => setIsFilterOpen(false)}
+                className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Proyek
                 </span>
-              </>
-            )}
-          </nav>
+                <CustomSelect
+                  ariaLabel="Filter proyek arsip"
+                  searchable
+                  value={filterProjectId}
+                  onChange={(val) => {
+                    setFilterProjectId(val);
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: '', label: 'Semua Proyek' },
+                    ...projects.map((p) => ({
+                      value: String(p.id_proyek),
+                      label: p.nama_proyek,
+                    })),
+                  ]}
+                />
+              </div>
 
-          {/* Switch Tampilan Folder vs Semua Dokumen */}
-          <div className="inline-flex items-center rounded-xl border border-gray-200 bg-slate-50 p-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setFilterProjectId('');
-                setViewMode('folder');
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
-                viewMode === 'folder' && !filterProjectId
-                  ? 'bg-white text-[#1877F2] shadow-xs'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              <span>Folder Proyek</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setViewMode('list');
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition ${
-                viewMode === 'list' || Boolean(filterProjectId)
-                  ? 'bg-white text-[#1877F2] shadow-xs'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
-            >
-              <List className="h-3.5 w-3.5" />
-              <span>Daftar Dokumen</span>
-            </button>
-          </div>
-        </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Jenis Dokumen
+                  </span>
+                  <CustomSelect
+                    ariaLabel="Filter jenis arsip"
+                    value={jenisArsip}
+                    onChange={(val) => {
+                      setJenisArsip(val);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: '', label: 'Semua Jenis' },
+                      ...filterJenisOptions,
+                    ]}
+                  />
+                </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="relative sm:col-span-2 lg:col-span-4">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Cari kode arsip, judul, no. surat..."
-              className="w-full rounded-full border border-gray-200 bg-slate-50 py-2 pl-9 pr-4 text-xs text-gray-800 placeholder-gray-400 focus:border-[#1877F2] focus:bg-white focus:outline-none"
-            />
-          </div>
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    Tipe Simpan
+                  </span>
+                  <CustomSelect
+                    ariaLabel="Filter tipe penyimpanan"
+                    value={tipePenyimpanan}
+                    onChange={(val) => {
+                      setTipePenyimpanan(val);
+                      setPage(1);
+                    }}
+                    options={[
+                      { value: '', label: 'Semua Tipe' },
+                      { value: 'Hibrida', label: 'Hibrida' },
+                      { value: 'Fisik', label: 'Fisik' },
+                      { value: 'Digital', label: 'Digital' },
+                    ]}
+                  />
+                </div>
+              </div>
 
-          <div className="lg:col-span-4">
-            <CustomSelect
-              ariaLabel="Filter proyek arsip"
-              searchable
-              value={filterProjectId}
-              onChange={(val) => {
-                setFilterProjectId(val);
-                if (val) setViewMode('list');
-                setPage(1);
-              }}
-              options={[
-                { value: '', label: 'Semua Proyek' },
-                ...projects.map((p) => ({
-                  value: String(p.id_proyek),
-                  label: `${p.kode_proyek} — ${p.nama_proyek}`,
-                })),
-              ]}
-            />
-          </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Lokasi Fisik
+                </span>
+                <div className="relative">
+                  <MapPin className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    aria-label="Filter lokasi fisik ruang rak atau binder"
+                    value={lokasiFisik}
+                    onChange={(e) => {
+                      setLokasiFisik(e.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Ruang / Rak / Binder..."
+                    className="w-full rounded-xl border border-gray-200 bg-slate-50 py-2.5 pl-8 pr-3 text-xs text-gray-800 placeholder:text-gray-400 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
 
-          <div className="lg:col-span-2">
-            <CustomSelect
-              ariaLabel="Filter jenis arsip"
-              value={jenisArsip}
-              onChange={(val) => {
-                setJenisArsip(val);
-                setPage(1);
-              }}
-              options={[
-                { value: '', label: 'Semua Jenis' },
-                ...JENIS_ARSIP_OPTIONS.map((opt) => ({ value: opt, label: opt })),
-              ]}
-            />
-          </div>
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Urutan
+                </span>
+                <CustomSelect
+                  ariaLabel="Urutkan tanggal arsip"
+                  value={sortOrder}
+                  onChange={(val) => {
+                    setSortOrder(val as 'terbaru' | 'terlama');
+                    setPage(1);
+                  }}
+                  options={[
+                    { value: 'terbaru', label: 'Terbaru' },
+                    { value: 'terlama', label: 'Terlama' },
+                  ]}
+                />
+              </div>
+            </div>
 
-          <div className="lg:col-span-2">
-            <CustomSelect
-              ariaLabel="Filter tipe penyimpanan"
-              value={tipePenyimpanan}
-              onChange={(val) => {
-                setTipePenyimpanan(val);
-                setPage(1);
-              }}
-              options={[
-                { value: '', label: 'Semua Tipe' },
-                { value: 'Hibrida', label: 'Hibrida' },
-                { value: 'Fisik', label: 'Fisik' },
-                { value: 'Digital', label: 'Digital' },
-              ]}
-            />
-          </div>
-
-          <div className="relative lg:col-span-9">
-            <MapPin className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              aria-label="Filter lokasi fisik ruang rak atau binder"
-              value={lokasiFisik}
-              onChange={(e) => {
-                setLokasiFisik(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Ruang / Rak / Binder..."
-              className="w-full rounded-xl border border-gray-200 bg-slate-50 py-2 pl-8 pr-3 text-xs text-gray-800 placeholder-gray-400 focus:border-[#1877F2] focus:bg-white focus:outline-none"
-            />
-          </div>
-
-          <div className="lg:col-span-3">
-            <CustomSelect
-              ariaLabel="Urutkan tanggal arsip"
-              value={sortOrder}
-              onChange={(val) => {
-                setSortOrder(val as 'terbaru' | 'terlama');
-                setPage(1);
-              }}
-              options={[
-                { value: 'terbaru', label: 'Terbaru' },
-                { value: 'terlama', label: 'Terlama' },
-              ]}
-            />
-          </div>
-        </div>
-      </div>
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              {activeFilterCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterProjectId('');
+                    setMobileFolderViewId('');
+                    setJenisArsip('');
+                    setTipePenyimpanan('');
+                    setLokasiFisik('');
+                    setSortOrder('terbaru');
+                    setPage(1);
+                  }}
+                  className="min-h-[40px] rounded-full px-3 text-xs font-semibold text-[#245EDF] hover:bg-blue-50"
+                >
+                  Reset Filter
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(false)}
+                className="min-h-[42px] rounded-full bg-[#245EDF] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600"
+              >
+                Terapkan
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {serverError && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
@@ -807,300 +1166,586 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Tampilan Grid Folder Proyek bergaya Google Drive (3.1) */}
-      {showFolderGrid ? (
-        loadingProjects ? (
-          <SkeletonCards count={3} />
-        ) : projects.length === 0 ? (
-          <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center space-y-2 shadow-sm">
-            <FolderArchive className="mx-auto h-8 w-8 text-gray-300" />
-            <p className="text-sm font-semibold text-gray-700">Belum ada folder proyek tersedia</p>
-            <p className="text-xs text-gray-400">
-              Folder proyek akan muncul secara otomatis setelah proyek terdaftar.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((proj) => (
+      {/* ===================================================================== */}
+      {/* TAMPILAN MOBILE: Folder Mini + Drill-Down ke Halaman Detail Berkas    */}
+      {/* ===================================================================== */}
+      <div className="space-y-4 pb-20 md:hidden">
+        {mobileFolderViewId && mobileActiveProject ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
               <button
-                key={proj.id_proyek}
                 type="button"
                 onClick={() => {
-                  setFilterProjectId(String(proj.id_proyek));
-                  setViewMode('list');
+                  setMobileFolderViewId('');
+                  setFilterProjectId('');
                   setPage(1);
                 }}
-                className="group text-left transition hover:-translate-y-0.5"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
               >
-                {/* Tab Folder atas gaya explorer */}
-                <div className="ml-0.5 inline-flex items-center gap-1.5 rounded-t-xl border border-b-0 border-blue-200 bg-blue-50 px-3.5 py-1 text-[10px] font-bold tracking-wider text-[#1877F2]">
-                  <Folder className="h-3 w-3 fill-[#1877F2]/20 text-[#1877F2]" />
-                  <span>{proj.kode_proyek}</span>
-                </div>
-                <div className="rounded-2xl rounded-tl-none border border-blue-200 bg-white p-5 shadow-xs transition group-hover:border-[#1877F2] group-hover:shadow-md">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="truncate text-sm font-bold text-gray-900 group-hover:text-[#1877F2]">
-                        {proj.nama_proyek}
-                      </div>
-                      <div className="truncate text-[11px] text-gray-500">
-                        {proj.dinas_pemberi_kerja}
-                      </div>
-                    </div>
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#1877F2]">
-                      <FolderArchive className="h-5 w-5" />
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-2.5 text-[11px] font-semibold text-[#1877F2]">
-                    <span>Buka Folder Arsip</span>
-                    <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
-                  </div>
-                </div>
+                <ChevronLeft className="h-4 w-4" />
+                <span>Kembali</span>
               </button>
-            ))}
-          </div>
-        )
-      ) : isLoading ? (
-        <SkeletonTable rows={6} cols={7} />
-      ) : archives.length === 0 ? (
-        <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center space-y-3 shadow-sm">
-          <FolderArchive className="mx-auto h-8 w-8 text-gray-300" />
-          <p className="text-sm font-semibold text-gray-700">
-            {activeProject
-              ? `Folder ${activeProject.kode_proyek} masih kosong`
-              : 'Arsip tidak ditemukan di repositori'}
-          </p>
-          <p className="text-xs text-gray-400">
-            {activeProject
-              ? 'Belum ada dokumen arsip yang tercatat pada proyek ini.'
-              : 'Coba ubah filter pencarian atau catat dokumen arsip baru.'}
-          </p>
-          {activeProject && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilterProjectId('');
-                setViewMode('folder');
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#1877F2] hover:bg-blue-100"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-              <span>Kembali ke Folder Proyek</span>
-            </button>
-          )}
-        </div>
-      ) : (
-        <>
-          {/* Mobile Cards */}
-          <div className="space-y-3 md:hidden">
-            {archives.map((item) => (
-              <div
-                key={item.id_arsip}
-                className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-[#1877F2]">
-                    {item.kode_arsip}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${getTipeBadge(
-                      item.tipe_penyimpanan
-                    )}`}
-                  >
-                    {item.tipe_penyimpanan}
-                  </span>
-                </div>
-
-                <h4 className="text-xs font-bold leading-snug text-gray-900">
-                  {item.judul_dokumen}
-                </h4>
-
-                <div className="text-[11px] font-mono text-gray-600">
-                  No. Surat: <strong>{item.nomor_surat}</strong>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-gray-500">
-                  <span>{item.jenis_arsip}</span>
-                  <span>{formatTanggal(item.tanggal_arsip)}</span>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                  <FolderArchive className="h-3.5 w-3.5 shrink-0 text-gray-400" />
-                  <span className="truncate">{getLokasiLabel(item)}</span>
-                </div>
-
-                <div className="flex gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleOpenDetail(item)}
-                    className="flex-1 rounded-xl bg-[#1877F2] py-2 text-xs font-semibold text-white hover:bg-blue-600"
-                  >
-                    Rincian
-                  </button>
-                  {allowDelete && (
-                    <button
-                      type="button"
-                      onClick={() => void handleDelete(item)}
-                      aria-label={`Hapus ${item.kode_arsip}`}
-                      className="rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Desktop Table (ARS-02: Nomor Surat sebagai kolom terpisah) */}
-          <div className="hidden overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm md:block">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[840px] border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-gray-100 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                    <th className="py-3 pl-5 pr-2">Kode Arsip</th>
-                    <th className="py-3 px-2">Nomor Surat</th>
-                    <th className="py-3 px-2">Judul Dokumen &amp; Proyek</th>
-                    <th className="py-3 px-2">Tanggal</th>
-                    <th className="py-3 px-2 text-center">Jenis</th>
-                    <th className="py-3 px-2 text-center">Tipe</th>
-                    <th className="py-3 px-2">Lokasi Fisik</th>
-                    <th className="py-3 pl-2 pr-5 text-center">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
-                  {archives.map((item) => (
-                    <tr key={item.id_arsip} className="transition hover:bg-blue-50/40">
-                      <td className="py-3.5 pl-5 pr-2 font-mono text-[11px] font-semibold text-[#1877F2]">
-                        {item.kode_arsip}
-                      </td>
-                      <td className="py-3.5 px-2 font-mono text-[11px] font-medium text-gray-700 whitespace-nowrap">
-                        {item.nomor_surat}
-                      </td>
-                      <td className="py-3.5 px-2">
-                        <div className="font-medium text-gray-900">{item.judul_dokumen}</div>
-                        <div className="text-[10px] text-gray-400">
-                          {item.proyek?.kode_proyek ? `${item.proyek.kode_proyek} • ` : ''}
-                          {item.proyek?.nama_proyek || `Proyek #${item.id_proyek}`}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-2 whitespace-nowrap text-gray-600">
-                        {formatTanggal(item.tanggal_arsip)}
-                      </td>
-                      <td className="py-3.5 px-2 text-center">
-                        <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-medium text-slate-700">
-                          {item.jenis_arsip}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-2 text-center">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${getTipeBadge(
-                            item.tipe_penyimpanan
-                          )}`}
-                        >
-                          {item.tipe_penyimpanan}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-2 text-gray-700">{getLokasiLabel(item)}</td>
-                      <td className="py-3.5 pl-2 pr-5 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => void handleOpenDetail(item)}
-                            className="rounded-lg bg-[#1877F2] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-600"
-                          >
-                            Rincian
-                          </button>
-                          {allowDelete && (
-                            <button
-                              type="button"
-                              onClick={() => void handleDelete(item)}
-                              className="flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-rose-700"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              <span>Hapus</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Pagination Footer (ARS-04) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-5 py-3.5 text-xs text-gray-600 shadow-sm">
-            <div className="flex items-center gap-2">
-              <span>Tampilkan</span>
-              <div className="w-28">
-                <CustomSelect
-                  ariaLabel="Jumlah item per halaman"
-                  value={perPage}
-                  onChange={(val) => {
-                    setPerPage(val as '10' | '25' | '50' | 'all');
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: '10', label: '10 item' },
-                    { value: '25', label: '25 item' },
-                    { value: '50', label: '50 item' },
-                    { value: 'all', label: 'Semua' },
-                  ]}
-                />
-              </div>
-              <span className="text-gray-400">
-                Total <strong>{meta.total}</strong> arsip
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+                {meta.total} berkas
               </span>
             </div>
 
-            {meta.last_page > 1 && (
+            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs">
+              <span
+                aria-hidden="true"
+                style={{
+                  backgroundColor:
+                    folderColors[String(mobileActiveProject.id_proyek)] ?? DEFAULT_FOLDER_COLOR,
+                }}
+                className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+              />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-bold leading-snug text-slate-900">
+                  {mobileActiveProject.nama_proyek}
+                </h2>
+                <p className="truncate text-xs text-slate-500">
+                  {mobileActiveProject.dinas_pemberi_kerja}
+                </p>
+              </div>
+            </div>
+          </>
+        ) : (
+          <section aria-roledescription="carousel" aria-label="Folder proyek mobile" className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">Folder</h2>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  {visibleProjects.length}
+                </span>
+              </div>
+            </div>
+
+            {loadingProjects ? (
+              <SkeletonCards count={2} />
+            ) : visibleProjects.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-1.5 shadow-xs">
+                <FolderArchive className="mx-auto h-7 w-7 text-slate-300" />
+                <p className="text-xs font-semibold text-slate-700">
+                  {normalizedSearch
+                    ? `Tidak ada folder yang sesuai dengan "${searchTerm.trim()}"`
+                    : 'Belum ada folder proyek tersedia'}
+                </p>
+              </div>
+            ) : (
+              <div
+                role="group"
+                aria-label="Daftar folder proyek mobile"
+                className="pantera-folder-carousel-track"
+              >
+                {visibleProjects.map((proj, index) => {
+                  const stat = folderCounts[String(proj.id_proyek)];
+                  const fallbackCount = archives.filter((a) => a.id_proyek === proj.id_proyek).length;
+                  const fileCount = stat ? stat.count : fallbackCount;
+                  const latestTanggal = stat?.latest_tanggal ?? null;
+                  const isSelected = filterProjectId === String(proj.id_proyek);
+                  const colorHex = folderColors[String(proj.id_proyek)] ?? DEFAULT_FOLDER_COLOR;
+
+                  return (
+                    <ProjectFolderCard
+                      key={`mob-${proj.id_proyek}`}
+                      project={proj}
+                      fileCount={fileCount}
+                      latestTanggal={latestTanggal}
+                      colorHex={colorHex}
+                      isSelected={isSelected}
+                      compact
+                      canEditColor={canEditFolderColor}
+                      slideLabel={`${index + 1} dari ${visibleProjects.length}`}
+                      onSelect={() => {
+                        setMobileFolderViewId(String(proj.id_proyek));
+                        setFilterProjectId(String(proj.id_proyek));
+                        setPage(1);
+                      }}
+                      onChangeColor={(hex) => handleSetFolderColor(proj.id_proyek, hex)}
+                      onResetColor={() => handleResetFolderColor(proj.id_proyek)}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
+        <section aria-label="Daftar berkas mobile" className="space-y-2.5">
+          {!mobileFolderViewId && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">Berkas Dokumen</h2>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  {meta.total} berkas
+                </span>
+              </div>
+            </div>
+          )}
+
+          {isLoading ? (
+            <SkeletonCards count={3} />
+          ) : archives.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-2.5 shadow-xs">
+              <FolderArchive className="mx-auto h-7 w-7 text-slate-300" />
+              <p className="text-sm font-semibold text-slate-700">
+                {activeProject
+                  ? `Folder ${activeProject.nama_proyek} masih kosong`
+                  : 'Arsip tidak ditemukan di repositori'}
+              </p>
+              <p className="text-xs text-slate-500">
+                {activeProject
+                  ? 'Belum ada dokumen arsip keuangan yang tercatat pada proyek ini.'
+                  : 'Coba ubah kata kunci pencarian atau filter arsip.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {archives.map((item) => {
+                const uploaderName = item.pencatat?.nama || 'Tidak diketahui';
+                const uploaderMeta = getUploaderRoleMeta(item.pencatat?.peran);
+                return (
+                  <div
+                    key={`mob-card-${item.id_arsip}`}
+                    className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-3 shadow-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#245EDF]">
+                          <FileText className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="line-clamp-1 text-[13px] font-bold text-slate-900">
+                            {item.judul_dokumen}
+                          </div>
+                          <div className="truncate text-[11px] text-slate-500">
+                            {mobileFolderViewId
+                              ? item.jenis_arsip
+                              : item.proyek?.nama_proyek
+                                ? `${item.proyek.nama_proyek} • ${item.jenis_arsip}`
+                                : item.jenis_arsip}
+                          </div>
+                        </div>
+                      </div>
+                      <ActionMenu
+                        items={buildArchiveActions(item)}
+                        ariaLabel={`Aksi arsip ${item.kode_arsip}`}
+                      />
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="inline-flex min-w-0 items-center gap-1">
+                          <UserIcon className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span className="truncate font-medium text-slate-700">{uploaderName}</span>
+                          <span
+                            className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${uploaderMeta.badgeClass}`}
+                          >
+                            {uploaderMeta.label}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <Calendar className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span>{formatTanggal(item.tanggal_arsip)}</span>
+                        </span>
+                      </div>
+                      <StatusIndicator {...getStorageIndicatorProps(item.tipe_penyimpanan)} size="xs" />
+                    </div>
+
+                    {item.tipe_penyimpanan !== 'Digital' ? (
+                      <div className="mt-1.5 flex items-center gap-1.5 truncate text-[11px] text-slate-600">
+                        <Building2 className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                        <span className="truncate">
+                          {item.lokasi_arsip_fisik?.ruang_simpan || 'Belum dicatat'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <Cloud className="h-3 w-3 shrink-0 text-emerald-600" />
+                        <span>Hanya Digital</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {meta.last_page > 1 && (
+                <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-600 shadow-xs">
+                  <button
+                    type="button"
+                    disabled={meta.current_page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span>Prev</span>
+                  </button>
+                  <span className="font-semibold text-slate-700">
+                    {meta.current_page} / {meta.last_page}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={meta.current_page >= meta.last_page}
+                    onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
+                    className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 disabled:opacity-40"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* ===================================================================== */}
+      {/* TAMPILAN DESKTOP: Carousel Folder + Tabel Berkas Mudah Dibaca         */}
+      {/* ===================================================================== */}
+      <div className="hidden space-y-6 md:block">
+        <section aria-roledescription="carousel" aria-label="Folder proyek" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-base font-bold text-slate-900">Folder</h2>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                {visibleProjects.length}
+              </span>
+              {activeProject && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterProjectId('');
+                    setMobileFolderViewId('');
+                    setPage(1);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-[#245EDF] hover:bg-blue-100"
+                >
+                  <span>Semua Folder</span>
+                </button>
+              )}
+            </div>
+
+            {visibleProjects.length > 0 && (
               <div className="flex items-center gap-1.5">
                 <button
+                  ref={prevSlideBtnRef}
                   type="button"
-                  disabled={meta.current_page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                  aria-label="Geser folder ke kiri"
+                  disabled={!canSlidePrev}
+                  onClick={() => slideFolders('prev')}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  <span>Prev</span>
+                  <ChevronLeft className="h-4 w-4" />
                 </button>
-                <span className="px-2 font-semibold text-gray-700">
-                  {meta.current_page} / {meta.last_page}
-                </span>
                 <button
+                  ref={nextSlideBtnRef}
                   type="button"
-                  disabled={meta.current_page >= meta.last_page}
-                  onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
-                  className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                  aria-label="Geser folder ke kanan"
+                  disabled={!canSlideNext}
+                  onClick={() => slideFolders('next')}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-xs transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <span>Next</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
+                  <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             )}
           </div>
-        </>
-      )}
+
+          {loadingProjects ? (
+            <SkeletonCards count={3} />
+          ) : visibleProjects.length === 0 ? (
+            <div className="rounded-2xl border border-gray-100 bg-white p-8 text-center space-y-2 shadow-sm">
+              <FolderArchive className="mx-auto h-8 w-8 text-gray-300" />
+              <p className="text-sm font-semibold text-gray-700">
+                {normalizedSearch
+                  ? `Tidak ada folder yang sesuai dengan pencarian "${searchTerm.trim()}"`
+                  : 'Belum ada folder proyek tersedia'}
+              </p>
+              <p className="text-xs text-gray-400">
+                {normalizedSearch
+                  ? 'Hapus atau ubah kata kunci pencarian untuk menampilkan kembali seluruh folder proyek.'
+                  : 'Folder proyek akan muncul secara otomatis saat Project Manager membuat proyek baru.'}
+              </p>
+            </div>
+          ) : (
+            <div
+              ref={folderTrackRef}
+              onScroll={updateSlideBounds}
+              role="group"
+              aria-label="Daftar folder proyek dapat digeser"
+              className="pantera-folder-carousel-track"
+            >
+              {visibleProjects.map((proj, index) => {
+                const stat = folderCounts[String(proj.id_proyek)];
+                const fallbackCount = archives.filter((a) => a.id_proyek === proj.id_proyek).length;
+                const fileCount = stat ? stat.count : fallbackCount;
+                const latestTanggal = stat?.latest_tanggal ?? null;
+                const isSelected = filterProjectId === String(proj.id_proyek);
+                const colorHex = folderColors[String(proj.id_proyek)] ?? DEFAULT_FOLDER_COLOR;
+
+                return (
+                  <ProjectFolderCard
+                    key={proj.id_proyek}
+                    project={proj}
+                    fileCount={fileCount}
+                    latestTanggal={latestTanggal}
+                    colorHex={colorHex}
+                    isSelected={isSelected}
+                    canEditColor={canEditFolderColor}
+                    slideLabel={`${index + 1} dari ${visibleProjects.length}`}
+                    onSelect={() => {
+                      setFilterProjectId((prev) =>
+                        prev === String(proj.id_proyek) ? '' : String(proj.id_proyek)
+                      );
+                      setPage(1);
+                    }}
+                    onChangeColor={(hex) => handleSetFolderColor(proj.id_proyek, hex)}
+                    onResetColor={() => handleResetFolderColor(proj.id_proyek)}
+                  />
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section aria-label="Daftar dokumen arsip" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold text-slate-900">
+                {activeProject ? `Berkas — ${activeProject.nama_proyek}` : 'Berkas Dokumen'}
+              </h2>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                {meta.total} berkas
+              </span>
+            </div>
+          </div>
+
+          {isLoading ? (
+            <SkeletonTable rows={6} cols={6} />
+          ) : archives.length === 0 ? (
+            <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center space-y-3 shadow-sm">
+              <FolderArchive className="mx-auto h-8 w-8 text-gray-300" />
+              <p className="text-sm font-semibold text-gray-700">
+                {activeProject
+                  ? `Folder ${activeProject.nama_proyek} masih kosong`
+                  : 'Arsip tidak ditemukan di repositori'}
+              </p>
+              <p className="text-xs text-gray-400">
+                {activeProject
+                  ? 'Belum ada dokumen arsip keuangan yang tercatat pada proyek ini.'
+                  : 'Coba ubah filter pencarian atau catat dokumen arsip baru.'}
+              </p>
+              {activeProject && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterProjectId('');
+                    setMobileFolderViewId('');
+                    setPage(1);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#245EDF] hover:bg-blue-100"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Lihat Semua Berkas</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Daftar dokumen arsip keuangan"
+                className="overflow-x-auto px-0.5 pb-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#245EDF]"
+              >
+                <table className="pantera-card-table min-w-[920px]">
+                  <caption className="sr-only">
+                    Daftar dokumen arsip keuangan proyek
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th className="pl-5 pr-3">
+                        Dokumen
+                      </th>
+                      <th className="px-3">
+                        Ditambahkan Oleh
+                      </th>
+                      <th className="px-3">
+                        Jenis &amp; Tanggal
+                      </th>
+                      <th className="px-3">
+                        Tipe
+                      </th>
+                      <th className="px-3">
+                        Lokasi Fisik
+                      </th>
+                      <th className="pl-2 pr-5 text-center">
+                        Aksi
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-sm text-slate-800">
+                    {archives.map((item) => {
+                      const uploaderName = item.pencatat?.nama || 'Tidak diketahui';
+                      const uploaderMeta = getUploaderRoleMeta(item.pencatat?.peran);
+                      return (
+                        <tr key={item.id_arsip}>
+                          <td className="py-4 pl-5 pr-3">
+                            <div className="text-[15px] font-semibold leading-snug text-slate-900">
+                              {item.judul_dokumen}
+                            </div>
+                            <div className="mt-0.5 text-xs font-medium text-slate-600">
+                              {item.proyek?.nama_proyek || `Proyek #${item.id_proyek}`}
+                            </div>
+                          </td>
+                          <td className="py-4 px-3">
+                            <div className="flex items-center gap-2.5">
+                              <div
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${uploaderMeta.avatarClass}`}
+                              >
+                                {getUploaderInitials(uploaderName)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="truncate text-sm font-semibold text-slate-900">
+                                  {uploaderName}
+                                </div>
+                                <div className="text-xs font-medium text-slate-500">
+                                  {uploaderMeta.label}
+                                </div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-4 px-3 whitespace-nowrap">
+                            <div className="text-sm font-semibold text-slate-800">
+                              {item.jenis_arsip}
+                            </div>
+                            <div className="mt-0.5 text-xs text-slate-500">
+                              {formatTanggal(item.tanggal_arsip)}
+                            </div>
+                          </td>
+                          <td className="py-4 px-3 whitespace-nowrap">
+                            <StatusIndicator {...getStorageIndicatorProps(item.tipe_penyimpanan)} size="sm" />
+                          </td>
+                          <td className="py-4 px-3 text-sm leading-snug text-slate-700">
+                            {item.lokasi_arsip_fisik ? (
+                              <div className="space-y-1">
+                                <div className="flex items-start gap-1.5 font-medium text-slate-800">
+                                  <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-[#245EDF]" />
+                                  <span>{item.lokasi_arsip_fisik.ruang_simpan}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                                  <span className="inline-flex items-center gap-1">
+                                    <Layers className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                    <span>
+                                      Rak {stripPrefix(item.lokasi_arsip_fisik.nomor_rak, 'rak')}
+                                    </span>
+                                  </span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                    <span>
+                                      Binder{' '}
+                                      {stripPrefix(item.lokasi_arsip_fisik.nomor_binder, 'binder')}
+                                    </span>
+                                  </span>
+                                </div>
+                              </div>
+                            ) : item.tipe_penyimpanan === 'Digital' ? (
+                              <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                                <Cloud className="h-4 w-4 shrink-0 text-emerald-600" />
+                                <span>Hanya Digital</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">Belum dicatat</span>
+                            )}
+                          </td>
+                          <td className="py-3 pl-2 pr-5 text-center">
+                            <ActionMenu
+                              items={buildArchiveActions(item)}
+                              ariaLabel={`Aksi arsip ${item.kode_arsip}`}
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination Footer (ARS-04) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white px-5 py-3.5 text-sm text-gray-600 shadow-sm">
+                <div className="flex items-center gap-2.5">
+                  <span>Tampilkan</span>
+                  <div className="w-32">
+                    <CustomSelect
+                      ariaLabel="Jumlah item per halaman"
+                      value={perPage}
+                      onChange={(val) => {
+                        setPerPage(val as '10' | '25' | '50' | 'all');
+                        setPage(1);
+                      }}
+                      options={[
+                        { value: '10', label: '10 item' },
+                        { value: '25', label: '25 item' },
+                        { value: '50', label: '50 item' },
+                        { value: 'all', label: 'Semua' },
+                      ]}
+                    />
+                  </div>
+                  <span className="text-gray-500">
+                    Total <strong>{meta.total}</strong> arsip
+                  </span>
+                </div>
+
+                {meta.last_page > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={meta.current_page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <span>Prev</span>
+                    </button>
+                    <span className="px-2.5 text-xs font-semibold text-gray-700">
+                      {meta.current_page} / {meta.last_page}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={meta.current_page >= meta.last_page}
+                      onClick={() => setPage((p) => Math.min(meta.last_page, p + 1))}
+                      className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
 
       {/* Modal Detail + Preview Inline + Cetak Label (ARS-12, ARS-13, ARS-14) */}
-      {(selectedDetail || loadingDetail) && (
+      {(selectedDetail || loadingDetail) && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-3 backdrop-blur-sm sm:p-5"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/80 px-2 pt-3 pb-0 backdrop-blur-sm sm:px-4 sm:pt-4 sm:pb-0"
           role="dialog"
           aria-modal="true"
           onClick={closeDetailModal}
         >
           <div
-            className="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            className="flex h-[96dvh] max-h-[96dvh] w-[96vw] max-w-[1280px] flex-col overflow-hidden rounded-t-3xl rounded-b-none bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3.5 sm:px-6 sm:py-4">
-              <div className="min-w-0 pr-2">
-                <h3 className="text-base font-bold text-gray-900">Rincian &amp; Pratinjau Arsip</h3>
+            <div className="flex items-center justify-between border-b border-slate-100 bg-white px-6 py-4 sm:px-7 sm:py-5">
+              <div className="min-w-0 pr-3">
+                <h3 className="text-lg font-bold text-slate-900 sm:text-xl">
+                  Rincian &amp; Pratinjau Arsip
+                </h3>
                 {selectedDetail && (
-                  <p className="truncate text-[11px] font-mono text-[#1877F2]">
+                  <p className="mt-0.5 truncate font-mono text-sm font-medium text-[#245EDF]">
                     {selectedDetail.kode_arsip} • No. Surat: {selectedDetail.nomor_surat}
                   </p>
                 )}
@@ -1109,45 +1754,45 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                 type="button"
                 aria-label="Tutup rincian arsip"
                 onClick={closeDetailModal}
-                className="shrink-0 rounded-full bg-slate-100 p-2 text-gray-600 hover:bg-rose-50 hover:text-rose-600"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
             {loadingDetail || !selectedDetail ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-xs text-gray-500">
-                <Loader2 className="h-5 w-5 animate-spin text-[#1877F2]" />
+              <div className="flex flex-1 items-center justify-center gap-2 py-16 text-sm text-slate-500">
+                <Loader2 className="h-5 w-5 animate-spin text-[#245EDF]" />
                 <span>Memuat detail arsip…</span>
               </div>
             ) : (
-              <div className="grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-4 sm:p-6 lg:grid-cols-12">
-                {/* Panel Kiri: Preview Dokumen Langsung di Website */}
-                <div className="flex min-h-[300px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-slate-50 lg:col-span-7 sm:min-h-[340px]">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-white px-3.5 py-2.5 text-xs sm:px-4">
-                    <span className="flex items-center gap-2 font-semibold text-gray-800">
-                      <FileText className="h-4 w-4 text-[#1877F2]" />
+              <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto bg-white p-5 sm:p-7 lg:grid-cols-12 lg:overflow-hidden">
+                {/* Panel Kiri: Preview Dokumen (Putih Konsisten & Full Height) */}
+                <div className="flex min-h-[380px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-7 lg:h-full">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 text-sm">
+                    <span className="flex items-center gap-2 font-bold text-slate-900">
+                      <FileText className="h-4 w-4 text-[#245EDF]" />
                       <span>Pratinjau Dokumen</span>
                     </span>
                     {selectedDetail.path_digital && (
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {previewObjectUrl && (
                           <>
                             {!isPdfPreview && isImagePreview && (
-                              <div className="inline-flex items-center rounded-full border border-gray-200 bg-slate-50 p-0.5 text-[11px]">
+                              <div className="inline-flex items-center rounded-full border border-slate-200 bg-white p-0.5 text-xs">
                                 <button
                                   type="button"
                                   aria-label="Perkecil pratinjau arsip"
                                   onClick={() => setPreviewZoom((z) => Math.max(50, z - 25))}
-                                  className="rounded-full p-1 text-gray-600 hover:bg-white hover:text-[#1877F2]"
+                                  className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 hover:text-[#245EDF]"
                                 >
-                                  <ZoomOut className="h-3.5 w-3.5" />
+                                  <ZoomOut className="h-4 w-4" />
                                 </button>
                                 <button
                                   type="button"
                                   aria-label="Reset zoom pratinjau arsip"
                                   onClick={() => setPreviewZoom(100)}
-                                  className="px-1.5 font-mono text-[10px] font-semibold text-gray-700"
+                                  className="px-2 font-mono text-xs font-semibold text-slate-700"
                                 >
                                   {previewZoom}%
                                 </button>
@@ -1155,9 +1800,9 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                                   type="button"
                                   aria-label="Perbesar pratinjau arsip"
                                   onClick={() => setPreviewZoom((z) => Math.min(200, z + 25))}
-                                  className="rounded-full p-1 text-gray-600 hover:bg-white hover:text-[#1877F2]"
+                                  className="rounded-full p-1.5 text-slate-600 hover:bg-slate-100 hover:text-[#245EDF]"
                                 >
-                                  <ZoomIn className="h-3.5 w-3.5" />
+                                  <ZoomIn className="h-4 w-4" />
                                 </button>
                               </div>
                             )}
@@ -1166,9 +1811,9 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                               onClick={() =>
                                 window.open(previewObjectUrl, '_blank', 'noopener,noreferrer')
                               }
-                              className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-gray-700 hover:bg-gray-100"
+                              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 sm:text-sm"
                             >
-                              <ExternalLink className="h-3 w-3" />
+                              <ExternalLink className="h-3.5 w-3.5" />
                               <span className="hidden sm:inline">Tab Baru</span>
                             </button>
                           </>
@@ -1176,36 +1821,36 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleDownloadArchive(selectedDetail)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#1877F2] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-600"
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#245EDF] px-4 py-1.5 text-xs font-semibold text-white hover:bg-blue-600 sm:text-sm"
                         >
-                          <Download className="h-3.5 w-3.5" />
+                          <Download className="h-4 w-4" />
                           <span>Unduh</span>
                         </button>
                       </div>
                     )}
                   </div>
 
-                  <div className="flex flex-1 items-center justify-center overflow-auto p-3">
+                  <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-white p-4">
                     {!selectedDetail.path_digital ? (
-                      <div className="text-center text-xs text-gray-500 space-y-1.5 p-6">
-                        <FolderArchive className="mx-auto h-10 w-10 text-gray-300" />
-                        <div className="font-semibold text-gray-700">Arsip Fisik Murni</div>
+                      <div className="space-y-2 p-6 text-center text-sm text-slate-500">
+                        <FolderArchive className="mx-auto h-12 w-12 text-slate-300" />
+                        <div className="font-bold text-slate-800">Arsip Fisik Murni</div>
                         <p>Dokumen ini disimpan dalam binder fisik tanpa lampiran digital.</p>
                       </div>
                     ) : previewLoading ? (
-                      <div className="flex items-center gap-2 text-xs text-gray-500">
-                        <Loader2 className="h-5 w-5 animate-spin text-[#1877F2]" />
+                      <div className="flex items-center gap-2 text-sm text-slate-500">
+                        <Loader2 className="h-5 w-5 animate-spin text-[#245EDF]" />
                         <span>Memuat berkas dokumen…</span>
                       </div>
                     ) : previewError ? (
-                      <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
                         {previewError}
                       </div>
                     ) : previewObjectUrl ? (
                       isPdfPreview ? (
                         <>
-                          <div className="hidden w-full sm:block">
-                            <div className="relative isolate h-[460px] w-full overflow-hidden rounded-xl border border-gray-200 bg-white">
+                          <div className="hidden h-full w-full sm:block">
+                            <div className="relative isolate h-[460px] w-full overflow-hidden rounded-xl border border-slate-200 bg-white lg:h-full">
                               <iframe
                                 title={`Preview ${selectedDetail.judul_dokumen}`}
                                 src={previewObjectUrl}
@@ -1214,17 +1859,17 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                             </div>
                           </div>
                           <div className="w-full sm:hidden">
-                            <div className="flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-5 text-center shadow-sm">
-                              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#1877F2]">
+                            <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-xs">
+                              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
                                 <FileText className="h-6 w-6" />
                               </div>
-                              <div className="w-full truncate text-xs font-bold text-gray-900">
+                              <div className="w-full truncate text-sm font-bold text-slate-900">
                                 {selectedDetail.judul_dokumen}
                               </div>
-                              <div className="mt-0.5 w-full truncate font-mono text-[11px] text-[#1877F2]">
+                              <div className="mt-0.5 w-full truncate font-mono text-xs text-[#245EDF]">
                                 {selectedDetail.kode_arsip}
                               </div>
-                              <p className="mt-2 text-[11px] text-gray-500">
+                              <p className="mt-2 text-xs text-slate-500">
                                 Pratinjau PDF di layar kecil dibuka di tab baru agar tampilan tetap rapi.
                               </p>
                               <div className="mt-4 flex w-full flex-col gap-2">
@@ -1233,17 +1878,17 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                                   onClick={() =>
                                     window.open(previewObjectUrl, '_blank', 'noopener,noreferrer')
                                   }
-                                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#1877F2] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-600"
+                                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#245EDF] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-600"
                                 >
-                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  <ExternalLink className="h-4 w-4" />
                                   <span>Buka PDF di Tab Baru</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void handleDownloadArchive(selectedDetail)}
-                                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                                 >
-                                  <Download className="h-3.5 w-3.5" />
+                                  <Download className="h-4 w-4" />
                                   <span>Unduh</span>
                                 </button>
                               </div>
@@ -1251,15 +1896,15 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                           </div>
                         </>
                       ) : (
-                        <div className="flex max-h-[460px] w-full items-center justify-center overflow-auto">
+                        <div className="flex max-h-full w-full items-center justify-center overflow-auto">
                           <img
                             src={previewObjectUrl}
                             alt={selectedDetail.judul_dokumen}
                             style={{ width: previewZoom === 100 ? undefined : `${previewZoom}%` }}
                             className={
                               previewZoom === 100
-                                ? 'max-h-[440px] w-auto rounded-xl object-contain shadow-sm'
-                                : 'h-auto max-w-none rounded-xl object-contain shadow-sm'
+                                ? 'max-h-[480px] w-auto rounded-xl object-contain shadow-xs'
+                                : 'h-auto max-w-none rounded-xl object-contain shadow-xs'
                             }
                           />
                         </div>
@@ -1268,184 +1913,257 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                   </div>
                 </div>
 
-                {/* Panel Kanan: Metadata, Koordinat Fisik & Cetak Label */}
-                <div className="space-y-4 text-xs lg:col-span-5">
-                  <div className="rounded-2xl border border-gray-100 bg-slate-50 p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${getTipeBadge(
-                          selectedDetail.tipe_penyimpanan
-                        )}`}
-                      >
-                        {selectedDetail.tipe_penyimpanan}
-                      </span>
-                      <span className="text-[11px] font-semibold text-gray-500">
-                        {selectedDetail.jenis_arsip}
-                      </span>
-                    </div>
-
-                    <div className="text-sm font-bold text-gray-900">
-                      {selectedDetail.judul_dokumen}
-                    </div>
-
-                    <dl className="grid grid-cols-2 gap-2 pt-1 text-[11px] text-gray-600">
-                      <div>
-                        <dt className="text-gray-400">Nomor Surat</dt>
-                        <dd className="font-mono font-semibold text-gray-800">
-                          {selectedDetail.nomor_surat}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-gray-400">Tanggal Arsip</dt>
-                        <dd className="font-semibold text-gray-800">
-                          {formatTanggal(selectedDetail.tanggal_arsip)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-gray-400">Penyedia / Pihak</dt>
-                        <dd className="font-semibold text-gray-800">
-                          {selectedDetail.pihak_penyedia}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-gray-400">Proyek</dt>
-                        <dd className="font-semibold text-gray-800">
-                          {selectedDetail.proyek?.kode_proyek} — {selectedDetail.proyek?.nama_proyek}
-                        </dd>
-                      </div>
-                      <div className="col-span-2">
-                        <dt className="text-gray-400">Jenis Transaksi</dt>
-                        <dd className="font-semibold text-gray-800">
-                          {selectedDetail.jenis_transaksi}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-
-                  {/* Koordinat Fisik */}
-                  {selectedDetail.tipe_penyimpanan !== 'Digital' && (
-                    <div className="rounded-2xl border border-gray-200 p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-gray-800">Koordinat Lokasi Fisik</span>
-                        {allowEditLocation && !editLocationMode && (
-                          <button
-                            type="button"
-                            onClick={() => setEditLocationMode(true)}
-                            className="flex items-center gap-1 font-semibold text-[#1877F2] hover:underline"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                            <span>Ubah Lokasi</span>
-                          </button>
-                        )}
+                {/* Panel Kanan: Satu Card Putih Utuh Full Height (Metadata, Koordinat & Aksi) */}
+                <div className="flex min-h-0 flex-col lg:col-span-5 lg:h-full">
+                  <div className="flex min-h-0 flex-1 flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6">
+                    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusIndicator
+                          {...getStorageIndicatorProps(selectedDetail.tipe_penyimpanan)}
+                          size="sm"
+                        />
+                        <span className="text-sm font-semibold text-slate-600">
+                          {selectedDetail.jenis_arsip}
+                        </span>
                       </div>
 
-                      {editLocError && <FieldError message={editLocError} />}
+                      <h4 className="text-lg font-bold leading-snug text-slate-900 sm:text-xl">
+                        {selectedDetail.judul_dokumen}
+                      </h4>
 
-                      {editLocationMode ? (
-                        <form onSubmit={handleSaveLocation} className="space-y-2.5">
-                          <div className="grid grid-cols-3 gap-2">
-                            <input
-                              type="text"
-                              value={editRuang}
-                              onChange={(e) => setEditRuang(e.target.value)}
-                              placeholder="Ruang simpan"
-                              className="rounded-xl border border-gray-200 bg-slate-50 px-2.5 py-2 text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={editRak}
-                              onChange={(e) => setEditRak(e.target.value)}
-                              placeholder="No. Rak"
-                              className="rounded-xl border border-gray-200 bg-slate-50 px-2.5 py-2 text-xs"
-                            />
-                            <input
-                              type="text"
-                              value={editBinder}
-                              onChange={(e) => setEditBinder(e.target.value)}
-                              placeholder="No. Binder"
-                              className="rounded-xl border border-gray-200 bg-slate-50 px-2.5 py-2 text-xs"
-                            />
+                      <dl className="grid grid-cols-2 gap-x-5 gap-y-4 border-t border-slate-100 pt-4">
+                        <div>
+                          <dt className="text-xs font-medium text-slate-500">Nomor Surat</dt>
+                          <dd className="mt-1 break-words font-mono text-sm font-semibold text-slate-900">
+                            {selectedDetail.nomor_surat}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-slate-500">Tanggal Arsip</dt>
+                          <dd className="mt-1 text-sm font-semibold text-slate-900">
+                            {formatTanggal(selectedDetail.tanggal_arsip)}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-slate-500">Penyedia / Pihak</dt>
+                          <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
+                            {selectedDetail.pihak_penyedia}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-slate-500">Proyek</dt>
+                          <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
+                            {selectedDetail.proyek?.nama_proyek || `Proyek #${selectedDetail.id_proyek}`}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-slate-500">Ditambahkan Oleh</dt>
+                          <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
+                            {selectedDetail.pencatat?.nama || 'Tidak diketahui'}
+                            {selectedDetail.pencatat?.peran
+                              ? ` (${getUploaderRoleMeta(selectedDetail.pencatat.peran).label})`
+                              : ''}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-xs font-medium text-slate-500">Jenis Transaksi</dt>
+                          <dd className="mt-1 break-words text-sm font-semibold text-slate-900">
+                            {selectedDetail.jenis_transaksi}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      {/* Lokasi Fisik terintegrasi rapi dalam card putih yang sama */}
+                      {selectedDetail.tipe_penyimpanan !== 'Digital' && (
+                        <div className="space-y-3 border-t border-slate-100 pt-5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-900">
+                              <MapPin className="h-4 w-4 text-[#245EDF]" />
+                              <span>Lokasi Fisik</span>
+                            </span>
+                            {allowEditLocation && !editLocationMode && (
+                              <button
+                                type="button"
+                                onClick={() => setEditLocationMode(true)}
+                                className="flex items-center gap-1 text-sm font-semibold text-[#245EDF] hover:underline"
+                              >
+                                <Edit3 className="h-4 w-4" />
+                                <span>Ubah Lokasi</span>
+                              </button>
+                            )}
                           </div>
-                          <input
-                            type="text"
-                            value={editKeterangan}
-                            onChange={(e) => setEditKeterangan(e.target.value)}
-                            placeholder="Keterangan posisi tambahan (opsional)"
-                            className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 text-xs"
-                          />
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setEditLocationMode(false)}
-                              className="rounded-xl border border-gray-200 px-3 py-1.5 text-gray-600 hover:bg-gray-50"
-                            >
-                              Batal
-                            </button>
-                            <button
-                              type="submit"
-                              disabled={savingEdit}
-                              className="rounded-xl bg-[#1877F2] px-4 py-1.5 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
-                            >
-                              {savingEdit ? 'Menyimpan…' : 'Simpan Lokasi'}
-                            </button>
-                          </div>
-                        </form>
-                      ) : selectedDetail.lokasi_arsip_fisik ? (
-                        <div className="space-y-1 text-gray-700">
-                          <div>
-                            Ruang: <strong>{selectedDetail.lokasi_arsip_fisik.ruang_simpan}</strong>{' '}
-                            • Rak: <strong>{selectedDetail.lokasi_arsip_fisik.nomor_rak}</strong> •
-                            Binder: <strong>{selectedDetail.lokasi_arsip_fisik.nomor_binder}</strong>
-                          </div>
-                          {selectedDetail.lokasi_arsip_fisik.keterangan_posisi && (
-                            <div className="text-gray-500">
-                              Catatan: {selectedDetail.lokasi_arsip_fisik.keterangan_posisi}
+
+                          {editLocError && <FieldError message={editLocError} />}
+
+                          {editLocationMode ? (
+                            <form onSubmit={handleSaveLocation} className="space-y-3">
+                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                                <label className="space-y-1">
+                                  <span className="text-xs font-medium text-slate-600">Ruang</span>
+                                  <input
+                                    type="text"
+                                    value={editRuang}
+                                    onChange={(e) => setEditRuang(e.target.value)}
+                                    placeholder="Ruang simpan"
+                                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#245EDF] focus:outline-none"
+                                  />
+                                </label>
+                                <label className="space-y-1">
+                                  <span className="text-xs font-medium text-slate-600">No. Rak</span>
+                                  <input
+                                    type="text"
+                                    value={editRak}
+                                    onChange={(e) => setEditRak(e.target.value)}
+                                    placeholder="No. Rak"
+                                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#245EDF] focus:outline-none"
+                                  />
+                                </label>
+                                <label className="space-y-1">
+                                  <span className="text-xs font-medium text-slate-600">
+                                    No. Binder
+                                  </span>
+                                  <input
+                                    type="text"
+                                    value={editBinder}
+                                    onChange={(e) => setEditBinder(e.target.value)}
+                                    placeholder="No. Binder"
+                                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#245EDF] focus:outline-none"
+                                  />
+                                </label>
+                              </div>
+                              <label className="block space-y-1">
+                                <span className="text-xs font-medium text-slate-600">
+                                  Catatan Posisi
+                                </span>
+                                <input
+                                  type="text"
+                                  value={editKeterangan}
+                                  onChange={(e) => setEditKeterangan(e.target.value)}
+                                  placeholder="Keterangan posisi tambahan (opsional)"
+                                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#245EDF] focus:outline-none"
+                                />
+                              </label>
+                              <div className="flex justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditLocationMode(false)}
+                                  className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={savingEdit}
+                                  className="rounded-xl bg-[#245EDF] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+                                >
+                                  {savingEdit ? 'Menyimpan…' : 'Simpan Lokasi'}
+                                </button>
+                              </div>
+                            </form>
+                          ) : selectedDetail.lokasi_arsip_fisik ? (
+                            <div className="space-y-2.5">
+                              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                                    <Building2 className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
+                                    <span>Ruang</span>
+                                  </div>
+                                  <div className="mt-1 break-words text-sm font-semibold text-slate-900">
+                                    {selectedDetail.lokasi_arsip_fisik.ruang_simpan}
+                                  </div>
+                                </div>
+                                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                                    <Layers className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
+                                    <span>Rak</span>
+                                  </div>
+                                  <div className="mt-1 break-words text-sm font-semibold text-slate-900">
+                                    {stripPrefix(selectedDetail.lokasi_arsip_fisik.nomor_rak, 'rak')}
+                                  </div>
+                                </div>
+                                <div className="rounded-xl border border-slate-200 bg-white p-3">
+                                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
+                                    <span>Binder</span>
+                                  </div>
+                                  <div className="mt-1 break-words text-sm font-semibold text-slate-900">
+                                    {stripPrefix(
+                                      selectedDetail.lokasi_arsip_fisik.nomor_binder,
+                                      'binder'
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              {selectedDetail.lokasi_arsip_fisik.keterangan_posisi && (
+                                <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-600">
+                                  <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                                  <span>{selectedDetail.lokasi_arsip_fisik.keterangan_posisi}</span>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="text-sm text-slate-400">
+                              Lokasi fisik belum dicatat.
                             </div>
                           )}
                         </div>
-                      ) : (
-                        <div className="text-gray-400">Koordinat fisik belum dicatat.</div>
                       )}
                     </div>
-                  )}
 
-                  {/* Aksi Rincian: Cetak Label Kapan Saja + Unduh (ARS-13, ARS-14) */}
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const loc = selectedDetail.lokasi_arsip_fisik;
-                        setStickerModalData({
-                          label_stiker: `LABEL-${selectedDetail.kode_arsip}`,
-                          koordinat_label: loc
-                            ? `${loc.ruang_simpan}/${loc.nomor_rak}/${loc.nomor_binder}`
-                            : 'DIGITAL-ONLY',
-                          judul_dokumen: selectedDetail.judul_dokumen,
-                          nomor_surat: selectedDetail.nomor_surat,
-                        });
-                      }}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-[#1877F2] hover:bg-blue-100"
-                    >
-                      <Printer className="h-3.5 w-3.5" />
-                      <span>Cetak Label</span>
-                    </button>
-
-                    {selectedDetail.path_digital && (
+                    {/* Aksi Rincian menempel rapi di bagian bawah card penuh */}
+                    <div className="mt-5 flex shrink-0 flex-wrap gap-2 sm:gap-3 border-t border-slate-100 pt-5">
                       <button
                         type="button"
-                        onClick={() => void handleDownloadArchive(selectedDetail)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#1877F2] px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-600"
+                        onClick={() => {
+                          const loc = selectedDetail.lokasi_arsip_fisik;
+                          setStickerModalData({
+                            label_stiker: `LABEL-${selectedDetail.kode_arsip}`,
+                            koordinat_label: loc
+                              ? `${loc.ruang_simpan}/${loc.nomor_rak}/${loc.nomor_binder}`
+                              : 'DIGITAL-ONLY',
+                            judul_dokumen: selectedDetail.judul_dokumen,
+                            nomor_surat: selectedDetail.nomor_surat,
+                          });
+                        }}
+                        className="inline-flex min-h-[42px] sm:min-h-[46px] flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2.5 sm:px-5 py-2 sm:py-2.5 text-[11px] sm:text-sm font-semibold text-[#245EDF] hover:bg-blue-100"
                       >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Unduh Berkas</span>
+                        <Printer className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                        <span>Cetak Label</span>
                       </button>
-                    )}
+
+                      {selectedDetail.path_digital && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadArchive(selectedDetail)}
+                          className="inline-flex min-h-[42px] sm:min-h-[46px] flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full bg-[#245EDF] px-2.5 sm:px-5 py-2 sm:py-2.5 text-[11px] sm:text-sm font-semibold text-white hover:bg-blue-600"
+                        >
+                          <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                          <span>Unduh Berkas</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {allowCreate && (
+        <FloatingAddButton
+          label="Catat Arsip"
+          onClick={() => {
+            setCreateError(null);
+            setFieldErrors({});
+            const targetProjId = mobileFolderViewId || filterProjectId;
+            if (targetProjId) {
+              setFormProjectId(targetProjId);
+            }
+            setIsCreateOpen(true);
+          }}
+        />
       )}
 
       {/* Modal Catat Arsip Baru (ARS-07..ARS-11, GLB-01, GLB-06, GLB-07, GLB-12) */}
@@ -1458,10 +2176,10 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
             onSubmit={handleCreateArchive}
             noValidate
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-6 shadow-2xl space-y-4 sm:rounded-3xl"
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:rounded-3xl sm:p-8"
           >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900">Catat Arsip Baru</h3>
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+              <h3 className="text-lg font-bold text-gray-900 sm:text-xl">Catat Arsip Baru</h3>
               <button
                 type="button"
                 aria-label="Tutup form arsip"
@@ -1508,8 +2226,8 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                     setFormJudul(e.target.value);
                     setFieldErrors((prev) => ({ ...prev, judul: undefined }));
                   }}
-                  placeholder="Misal: Berita Acara Mutu Beton K-350"
-                  className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                  placeholder="Misal: Nota Pembelian Semen 50 Sak"
+                  className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
                 <FieldError message={fieldErrors.judul} />
               </div>
@@ -1524,8 +2242,8 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                       setFormNomorSurat(e.target.value);
                       setFieldErrors((prev) => ({ ...prev, nomorSurat: undefined }));
                     }}
-                    placeholder="BA/2026/001"
-                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                    placeholder="INV/2026/001"
+                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
                   <FieldError message={fieldErrors.nomorSurat} />
                 </div>
@@ -1588,7 +2306,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                       setFormJenisTransaksi(e.target.value);
                       setFieldErrors((prev) => ({ ...prev, jenisTransaksi: undefined }));
                     }}
-                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
                   <FieldError message={fieldErrors.jenisTransaksi} />
                 </div>
@@ -1602,7 +2320,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                       setFieldErrors((prev) => ({ ...prev, pihakPenyedia: undefined }));
                     }}
                     placeholder="PT / Dinas terkait"
-                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
                   <FieldError message={fieldErrors.pihakPenyedia} />
                 </div>
@@ -1610,7 +2328,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
               {/* ARS-07: Biru tema + teks label putih + input putih */}
               {formTipe !== 'Digital' && (
-                <div className="rounded-2xl bg-[#1877F2] p-4 shadow-sm space-y-2.5">
+                <div className="rounded-2xl bg-[#245EDF] p-4 shadow-sm space-y-2.5">
                   <div className="font-bold text-white">Koordinat Penyimpanan Fisik</div>
                   <div className="grid grid-cols-3 gap-2">
                     <div>
@@ -1700,15 +2418,14 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                         setIsDraggingFile(false);
                         handlePickedFile(e.dataTransfer.files?.[0] ?? null);
                       }}
-                      className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed p-5 text-center transition ${
-                        isDraggingFile
-                          ? 'border-[#1877F2] bg-blue-50'
-                          : fieldErrors.file
-                            ? 'border-rose-400 bg-rose-50/40'
-                            : 'border-gray-300 bg-slate-50 hover:border-[#1877F2] hover:bg-blue-50/30'
-                      }`}
+                      className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed p-5 text-center transition ${isDraggingFile
+                        ? 'border-[#245EDF] bg-blue-50'
+                        : fieldErrors.file
+                          ? 'border-rose-400 bg-rose-50/40'
+                          : 'border-gray-300 bg-slate-50 hover:border-[#245EDF] hover:bg-blue-50/30'
+                        }`}
                     >
-                      <Upload className="h-5 w-5 text-[#1877F2]" />
+                      <Upload className="h-5 w-5 text-[#245EDF]" />
                       <span className="font-semibold text-gray-700">
                         Tarik &amp; lepas file ke sini, atau klik untuk memilih berkas
                       </span>
@@ -1730,7 +2447,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                 </div>
               ) : (
                 formFile && (
-                  <div className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-[#1877F2]">
+                  <div className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-[#245EDF]">
                     <span className="truncate">
                       File tersimpan sementara ({formFile.name}, {formatFileSize(formFile.size)})
                     </span>
@@ -1757,7 +2474,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               <button
                 type="submit"
                 disabled={creating}
-                className="rounded-full bg-[#1877F2] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+                className="rounded-full bg-[#245EDF] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
               >
                 {creating ? 'Menyimpan…' : 'Simpan & Buat Label'}
               </button>
@@ -1790,7 +2507,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               <div className="font-mono text-base font-black text-gray-900">
                 {createdResult?.label_stiker ?? stickerModalData?.label_stiker}
               </div>
-              <div className="text-xs font-semibold text-[#1877F2]">
+              <div className="text-xs font-semibold text-[#245EDF]">
                 {createdResult?.koordinat_label ?? stickerModalData?.koordinat_label}
               </div>
               <div className="text-[11px] text-gray-500">
@@ -1817,7 +2534,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                   setCreatedResult(null);
                   setStickerModalData(null);
                 }}
-                className="flex-1 rounded-full bg-[#1877F2] py-2 text-xs font-semibold text-white hover:bg-blue-600"
+                className="flex-1 rounded-full bg-[#245EDF] py-2 text-xs font-semibold text-white hover:bg-blue-600"
               >
                 Tutup
               </button>

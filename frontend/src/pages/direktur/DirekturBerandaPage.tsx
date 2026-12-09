@@ -13,8 +13,9 @@ import {
 import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatTanggal } from '../../lib/formatters';
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
-import { SkeletonDashboard } from '../../components/ui';
-import { AlertCircle, ChevronRight } from 'lucide-react';
+import { MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
+import { getMaterialApprovalProps } from '../../lib/statusMaps';
+import { AlertCircle, Banknote, Calendar, ChevronRight, User } from 'lucide-react';
 
 interface DirekturBerandaPageProps {
   onSelectPengajuan: (idRequest: number) => void;
@@ -65,25 +66,12 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
       : 'Aman';
   const ewTone = getEarlyWarningTone(portfolioStatus);
 
-  const getStatusBadge = (status: StatusApprovalMaterial) => {
-    switch (status) {
-      case 'Diajukan':
-        return 'bg-amber-50 text-amber-700 border border-amber-200';
-      case 'Menunggu Direktur':
-        return 'bg-sky-50 text-sky-700 border border-sky-200';
-      case 'Selesai':
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-      case 'Perlu Revisi':
-        return 'bg-rose-50 text-rose-700 border border-rose-200';
-    }
-  };
-
   const loading = loadingReq || loadingProj;
   const errorMsg = errReq ? extractApiError(errReq, 'Gagal memuat ringkasan dasbor Direktur.') : null;
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl sm:text-2xl font-bold text-[#1877F2] tracking-tight">
+      <h1 className="text-xl sm:text-2xl font-bold text-[#245EDF] tracking-tight">
         Beranda Eksekutif
       </h1>
 
@@ -114,7 +102,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                 <div className="text-xs text-gray-400">Sudah dinilai Keuangan</div>
               </div>
 
-              <div className="flex h-[125px] flex-col justify-between rounded-2xl bg-[#1877F2] p-5 text-white shadow-md shadow-blue-500/20">
+              <div className="flex h-[125px] flex-col justify-between rounded-2xl bg-[#245EDF] p-5 text-white shadow-md shadow-blue-500/20">
                 <div className="text-[10px] font-medium uppercase tracking-wider text-white/80">
                   Pengajuan Darurat
                 </div>
@@ -210,86 +198,133 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+            <div>
               {displayedList.length === 0 ? (
-                <div className="p-10 text-center text-xs text-gray-400">
+                <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center text-xs text-gray-400 shadow-sm">
                   Tidak ada pengajuan material pada filter ini.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] border-collapse text-left">
-                    <thead>
-                      <tr className="border-b border-gray-100 bg-white text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                        <th className="py-3 px-4 pl-6">No. Request</th>
-                        <th className="py-3 px-4">Proyek / Dinas</th>
-                        <th className="py-3 px-4">Pengaju</th>
-                        <th className="py-3 px-4 text-center">Sifat</th>
-                        <th className="py-3 px-4 text-center">Status</th>
-                        <th className="py-3 px-4">Total Harga</th>
-                        <th className="py-3 px-4">Tgl Butuh</th>
-                        <th className="w-12 py-3 pl-2 pr-4"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100/80">
-                      {displayedList.map((item) => (
-                        <tr
-                          key={item.id_request}
-                          onClick={() => onSelectPengajuan(item.id_request)}
-                          className="group cursor-pointer text-xs text-gray-800 transition hover:bg-blue-50/50"
-                        >
-                          <td className="py-3.5 px-4 pl-6 font-mono font-semibold text-[#1877F2]">
-                            <div>{item.no_request}</div>
+                <>
+                  <div className="space-y-3 md:hidden">
+                    {displayedList.map((item) => (
+                      <MobileEntityCard
+                        key={item.id_request}
+                        onClick={() => onSelectPengajuan(item.id_request)}
+                        leading={
+                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-mono text-[10px] font-bold text-[#245EDF]">
+                            {item.no_request.slice(-4)}
+                          </div>
+                        }
+                        title={item.proyek?.nama_proyek || `Proyek #${item.id_proyek}`}
+                        subtitle={
+                          <span className="inline-flex items-center gap-1.5">
+                            <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>
+                              {item.no_request} • {item.pengaju?.nama || '—'}
+                            </span>
+                          </span>
+                        }
+                        meta={
+                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-slate-700">
+                            <Banknote className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>
+                              {item.total_estimasi !== null
+                                ? formatRupiah(item.total_estimasi)
+                                : 'Menunggu Keuangan'}
+                            </span>
+                          </span>
+                        }
+                        trailing={
+                          <>
+                            <StatusIndicator {...getMaterialApprovalProps(item.status_approval)} size="xs" />
+                            <ChevronRight className="h-4 w-4 text-gray-400" />
+                          </>
+                        }
+                        footer={
+                          <>
+                            <StatusIndicator
+                              label={item.sifat_pengajuan}
+                              tone={item.sifat_pengajuan === 'Darurat' ? 'danger' : 'info'}
+                              size="xs"
+                            />
                             {item.melebihi_rab && item.status_approval !== 'Selesai' && (
-                              <span className="mt-0.5 inline-block rounded-full bg-rose-100 px-2 py-0.5 text-[9px] font-bold text-rose-700">
-                                Melebihi RAB
-                              </span>
+                              <StatusIndicator label="Melebihi RAB" tone="danger" size="xs" />
                             )}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-medium text-gray-900">
-                              {item.proyek?.nama_proyek || `Proyek #${item.id_proyek}`}
-                            </div>
-                            <div className="text-[10px] text-gray-400">
-                              {item.proyek?.dinas_pemberi_kerja}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-4 text-gray-600">{item.pengaju?.nama || '—'}</td>
-                          <td className="py-3.5 px-4 text-center">
-                            <span
-                              className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                                item.sifat_pengajuan === 'Darurat'
-                                  ? 'border border-rose-200 bg-rose-50 text-rose-600'
-                                  : 'border border-blue-200 bg-blue-50 text-blue-600'
-                              }`}
-                            >
-                              {item.sifat_pengajuan}
+                            <span className="inline-flex items-center gap-1 text-slate-500">
+                              <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              <span>{formatTanggal(item.tanggal_butuh ?? item.tanggal_pengajuan)}</span>
                             </span>
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
-                            <span
-                              className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-medium ${getStatusBadge(
-                                item.status_approval
-                              )}`}
-                            >
-                              {item.status_approval}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4 font-semibold text-gray-900">
-                            {item.total_estimasi !== null
-                              ? formatRupiah(item.total_estimasi)
-                              : 'Menunggu Keuangan'}
-                          </td>
-                          <td className="py-3.5 px-4 text-gray-600">
-                            {formatTanggal(item.tanggal_butuh ?? item.tanggal_pengajuan)}
-                          </td>
-                          <td className="py-3.5 pl-2 pr-5 text-right">
-                            <ChevronRight className="inline-block h-4 w-4 text-gray-400 transition group-hover:text-[#1877F2]" />
-                          </td>
+                          </>
+                        }
+                      />
+                    ))}
+                  </div>
+
+                  <div className="hidden overflow-x-auto px-0.5 pb-1 md:block">
+                    <table className="pantera-card-table min-w-[760px]">
+                      <thead>
+                        <tr>
+                          <th className="px-4 pl-6">No. Request</th>
+                          <th className="px-4">Proyek / Dinas</th>
+                          <th className="px-4">Pengaju</th>
+                          <th className="px-4">Sifat</th>
+                          <th className="px-4">Status</th>
+                          <th className="px-4">Total Harga</th>
+                          <th className="px-4">Tgl Butuh</th>
+                          <th className="w-12 pl-2 pr-4"></th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {displayedList.map((item) => (
+                          <tr
+                            key={item.id_request}
+                            onClick={() => onSelectPengajuan(item.id_request)}
+                            className="group cursor-pointer text-xs text-gray-800"
+                          >
+                            <td className="py-3.5 px-4 pl-6 font-mono font-semibold text-[#245EDF]">
+                              <div>{item.no_request}</div>
+                              {item.melebihi_rab && item.status_approval !== 'Selesai' && (
+                                <div className="mt-1">
+                                  <StatusIndicator label="Melebihi RAB" tone="danger" size="xs" />
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-medium text-gray-900">
+                                {item.proyek?.nama_proyek || `Proyek #${item.id_proyek}`}
+                              </div>
+                              <div className="text-[10px] text-gray-400">
+                                {item.proyek?.dinas_pemberi_kerja}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-4 text-gray-600">{item.pengaju?.nama || '—'}</td>
+                            <td className="py-3.5 px-4">
+                              <StatusIndicator
+                                label={item.sifat_pengajuan}
+                                tone={item.sifat_pengajuan === 'Darurat' ? 'danger' : 'info'}
+                                size="xs"
+                              />
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <StatusIndicator {...getMaterialApprovalProps(item.status_approval)} size="xs" />
+                            </td>
+                            <td className="py-3.5 px-4 font-semibold text-gray-900">
+                              {item.total_estimasi !== null
+                                ? formatRupiah(item.total_estimasi)
+                                : 'Menunggu Keuangan'}
+                            </td>
+                            <td className="py-3.5 px-4 text-gray-600">
+                              {formatTanggal(item.tanggal_butuh ?? item.tanggal_pengajuan)}
+                            </td>
+                            <td className="py-3.5 pl-2 pr-5 text-right">
+                              <ChevronRight className="inline-block h-4 w-4 text-gray-400 transition group-hover:text-[#245EDF]" />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>

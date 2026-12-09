@@ -45,7 +45,7 @@ class KendalaController extends Controller
     }
 
     /**
-     * Melaporkan kendala lapangan. Khusus Admin Lapangan pada proyek yang ditugaskan.
+     * Melaporkan kendala proyek (khusus ProjectManager pada proyek miliknya, foto & progres opsional).
      */
     public function store(StoreKendalaRequest $request, int $id_proyek): JsonResponse
     {
@@ -68,14 +68,15 @@ class KendalaController extends Controller
             $proyek,
             $request->validated(),
             $request->file('foto'),
-            $fotosArray
+            $fotosArray,
+            $user->nama
         );
 
-        return $this->successResponse($hasil, 'Kendala lapangan berhasil dilaporkan.', 201);
+        return $this->successResponse($hasil, 'Kendala proyek berhasil dilaporkan.', 201);
     }
 
     /**
-     * Menandai kendala selesai / Resolved. Khusus Admin Lapangan pada proyek yang ditugaskan.
+     * Menandai kendala selesai / Resolved (khusus ProjectManager pada proyek miliknya).
      */
     public function resolve(ResolveKendalaRequest $request, int $id_kendala): JsonResponse
     {
@@ -87,8 +88,7 @@ class KendalaController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $progres = $kendala->progresFisik;
-        $idProyek = $progres ? (int) $progres->id_proyek : 0;
+        $idProyek = (int) ($kendala->id_proyek ?? ($kendala->progresFisik ? $kendala->progresFisik->id_proyek : 0));
         if ($idProyek > 0 && ! $user->canAccessProyek($idProyek)) {
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
         }

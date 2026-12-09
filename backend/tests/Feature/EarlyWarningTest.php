@@ -3,7 +3,9 @@
 use App\Models\KendalaLapangan;
 use App\Models\Termin;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\ProyekUji;
@@ -14,9 +16,13 @@ use Tests\Support\ProyekUji;
  */
 
 beforeEach(function () {
+    Cache::flush();
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake(['*' => Http::response([], 500)]);
     $this->seed(DatabaseSeeder::class);
     $this->proyek = ProyekUji::buat();
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
 });
 
 afterEach(fn () => Carbon::setTestNow());
@@ -24,7 +30,7 @@ afterEach(fn () => Carbon::setTestNow());
 function catatProgres($proyek, string $tanggal, float $persen): void
 {
     $proyek->progresFisik()->create([
-        'id_pelapor' => ProyekUji::user('AdminLapangan')->id_pengguna,
+        'id_pelapor' => ProyekUji::user('ProjectManager')->id_pengguna,
         'tanggal_lapor' => $tanggal,
         'persentase_realisasi' => $persen,
         'deskripsi_pekerjaan' => 'Uji',
@@ -35,12 +41,15 @@ function catatKendala($proyek, string $kategori, string $keparahan, int $hari = 
 {
     $progres = $proyek->progresFisik()->latest('id_progres')->first();
     KendalaLapangan::create([
-        'id_progres' => $progres->id_progres,
+        'id_proyek' => $proyek->id_proyek,
+        'id_progres' => $progres?->id_progres,
+        'judul_kendala' => "Kendala {$kategori}",
         'tanggal_kejadian' => '2026-02-10',
         'kategori_kendala' => $kategori,
         'tingkat_keparahan' => $keparahan,
         'deskripsi_kendala' => 'Uji',
         'estimasi_hari_tertunda' => $hari,
+        'penanggung_jawab' => 'PM Uji',
         'status_penanganan' => $status,
     ]);
 }
@@ -69,7 +78,7 @@ test('UC-04 A1: progres sesuai kurva S tanpa kendala berat berstatus Aman', func
 
 test('UC-04: tertinggal melebihi toleransi berstatus Waspada', function () {
     Carbon::setTestNow('2026-02-14');
-    catatProgres($this->proyek, '2026-02-14', 8);   // tertinggal 6,83 poin
+    catatProgres($this->proyek, '2026-02-14', 8);
 
     $ew = ambilEw($this);
 
@@ -79,7 +88,7 @@ test('UC-04: tertinggal melebihi toleransi berstatus Waspada', function () {
 });
 
 test('UC-04: tertinggal 10 poin atau lebih berstatus Kritis', function () {
-    Carbon::setTestNow('2026-03-15');           // hari ke-73 => target 24,61%
+    Carbon::setTestNow('2026-03-15');
     catatProgres($this->proyek, '2026-03-15', 10);
 
     expect(ambilEw($this)['status'])->toBe('Kritis');
@@ -113,7 +122,7 @@ test('UC-04: skor kendala aktif mencapai ambang kritis berstatus Kritis; kendala
     Carbon::setTestNow('2026-02-14');
     catatProgres($this->proyek, '2026-02-14', 15);
     catatKendala($this->proyek, 'Material', 'Berat');
-    catatKendala($this->proyek, 'Teknis', 'Berat');       // skor 3 + 3 = 6
+    catatKendala($this->proyek, 'Teknis', 'Berat');
     catatKendala($this->proyek, 'Cuaca', 'Berat', 9, 'Resolved');
 
     $ew = ambilEw($this);
@@ -126,21 +135,20 @@ test('UC-04: skor kendala aktif mencapai ambang kritis berstatus Kritis; kendala
 test('UC-04: estimasi hari terlambat dan kerugian dihitung dari laju progres + hari kendala', function () {
     Carbon::setTestNow('2026-03-01');
     catatProgres($this->proyek, '2026-02-01', 5);
-    catatProgres($this->proyek, '2026-03-01', 12);       // laju 7/28 = 0,25 poin/hari
+    catatProgres($this->proyek, '2026-03-01', 12);
     catatKendala($this->proyek, 'Cuaca', 'Sedang', 3);
 
     $ew = ambilEw($this);
 
-    // sisa 18 poin / 0,25 = 72 hari; tenggat 30 hari lagi => terlambat 42 hari + 3 hari kendala
     expect($ew['progres']['laju_per_hari'])->toBe(0.25)
         ->and($ew['prediksi']['hari_terlambat_progres'])->toBe(42)
         ->and($ew['prediksi']['hari_terlambat_kendala'])->toBe(3)
         ->and($ew['prediksi']['estimasi_hari_terlambat'])->toBe(45)
-        ->and($ew['prediksi']['estimasi_kerugian'])->toEqual(13500000);   // 300 jt x 0,1% x 45 hari
+        ->and($ew['prediksi']['estimasi_kerugian'])->toEqual(13500000);
 });
 
 test('UC-04: tanpa laporan progres, realisasi dianggap 0 dan laju rencana dipakai', function () {
-    Carbon::setTestNow('2026-02-14');    // target ekspektasi 14,83 poin => tertinggal >= 10 poin => Kritis
+    Carbon::setTestNow('2026-02-14');
 
     $ew = ambilEw($this);
 
@@ -158,7 +166,7 @@ test('UC-04: setelah termin 1 diajukan ke dinas, termin berjalan berpindah ke te
     $ew = ambilEw($this);
 
     expect($ew['termin_berjalan']['nomor_termin'])->toBe(2)
-        ->and($ew['kurva_s']['target'][0]['persentase'])->toEqual(30);   // base = target termin 1
+        ->and($ew['kurva_s']['target'][0]['persentase'])->toEqual(30);
 });
 
 test('UC-04: semua termin cair => tidak ada termin berjalan dan status Aman', function () {
@@ -172,7 +180,7 @@ test('UC-04: semua termin cair => tidak ada termin berjalan dan status Aman', fu
         ->and($ew['rekomendasi']['teks'])->toContain('Seluruh termin telah dicairkan');
 });
 
-test('portofolio early warning hanya untuk Direktur dan Keuangan', function () {
+test('portofolio early warning hanya untuk Direktur dan Keuangan, serta menyembunyikan angka uang untuk PM', function () {
     Carbon::setTestNow('2026-02-14');
     catatProgres($this->proyek, '2026-02-14', 8);
 
@@ -185,9 +193,13 @@ test('portofolio early warning hanya untuk Direktur dan Keuangan', function () {
     Sanctum::actingAs(ProyekUji::user('Direktur'));
     $this->getJson('/api/early-warning')->assertStatus(200);
 
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $this->getJson('/api/early-warning')->assertStatus(403);
-    $this->getJson("/api/projects/{$this->proyek->id_proyek}/early-warning")->assertStatus(200);
+
+    $pmEw = $this->getJson("/api/projects/{$this->proyek->id_proyek}/early-warning")->assertStatus(200)->json('data');
+    expect($pmEw['termin_berjalan'])->not->toHaveKey('nilai_tagihan')
+        ->and($pmEw['prediksi'])->not->toHaveKey('estimasi_kerugian')
+        ->and($pmEw['rekomendasi']['sumber'])->toBe('rule');
 });
 
 test('early warning proyek tidak ditemukan 404 dan tanpa token 401', function () {
@@ -197,77 +209,31 @@ test('early warning proyek tidak ditemukan 404 dan tanpa token 401', function ()
     $this->withHeaders(['Authorization' => ''])->getJson('/api/early-warning')->assertStatus(401);
 });
 
-test('rekomendasi LLM (Groq) dipakai saat driver llm aktif, tanpa mengirim nama proyek/teks bebas', function () {
-    config([
-        'pantera.early_warning.driver' => 'llm',
-        'pantera.llm.api_key' => 'kunci-uji',
-    ]);
+test('early warning memadukan prakiraan hujan Open-Meteo dan rekomendasi murni aturan tanpa LLM', function () {
     Carbon::setTestNow('2026-02-14');
-    catatProgres($this->proyek, '2026-02-14', 8);
-    catatKendala($this->proyek, 'Cuaca', 'Berat', 3);
+    catatProgres($this->proyek, '2026-02-14', 15); // progres aman
 
+    Cache::flush();
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
     Http::fake([
-        'api.groq.com/*' => Http::response([
-            'choices' => [[
-                'index' => 0,
-                'message' => ['role' => 'assistant', 'content' => 'Tambah shift malam untuk mengejar target termin 1.'],
-            ]],
-        ], 200),
+        'api.open-meteo.com/*' => Http::response([
+            'daily' => [
+                'time' => ['2026-02-14', '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20'],
+                'weathercode' => [81, 82, 81, 0, 0, 0, 0],
+                'temperature_2m_max' => [27, 27, 28, 32, 32, 33, 33],
+                'relative_humidity_2m_mean' => [90, 92, 88, 70, 72, 70, 70],
+                'precipitation_sum' => [25, 30, 22, 0, 0, 0, 0],
+            ],
+        ]),
     ]);
 
     $ew = ambilEw($this);
 
-    expect($ew['rekomendasi'])->toBe([
-        'teks' => 'Tambah shift malam untuk mengejar target termin 1.',
-        'sumber' => 'llm',
-    ]);
-
-    Http::assertSent(function ($request) {
-        return $request->url() === 'https://api.groq.com/openai/v1/chat/completions'
-            && $request->hasHeader('Authorization', 'Bearer kunci-uji')
-            && $request['model'] === 'openai/gpt-oss-20b'
-            && $request['reasoning_effort'] === 'low'
-            && $request['include_reasoning'] === false
-            && $request['max_completion_tokens'] === 1024
-            && $request['messages'][0]['role'] === 'system'
-            && $request['messages'][1]['role'] === 'user'
-            && ! str_contains($request->body(), 'Pembangunan Jembatan Uji')
-            && ! str_contains($request->body(), 'sungai meluap');
-    });
-});
-
-test('parameter reasoning tidak dikirim jika reasoning_effort dikosongkan (model non-reasoning)', function () {
-    config([
-        'pantera.early_warning.driver' => 'llm',
-        'pantera.llm.api_key' => 'kunci-uji',
-        'pantera.llm.reasoning_effort' => '',
-    ]);
-    Carbon::setTestNow('2026-02-14');
-    catatProgres($this->proyek, '2026-02-14', 8);
-
-    Http::fake(['api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => 'Saran uji.']]]], 200)]);
-
-    expect(ambilEw($this)['rekomendasi']['sumber'])->toBe('llm');
-
-    Http::assertSent(fn ($request) => ! isset($request['reasoning_effort']) && ! isset($request['include_reasoning']));
-});
-
-test('rekomendasi fallback ke aturan jika LLM error, jawaban kosong, atau kunci API kosong', function () {
-    Carbon::setTestNow('2026-02-14');
-    catatProgres($this->proyek, '2026-02-14', 8);
-    config(['pantera.early_warning.driver' => 'llm', 'pantera.llm.api_key' => 'kunci-uji']);
-
-    // 1) API gagal (mis. rate limit 429)
-    Http::fake(['api.groq.com/*' => Http::response(['error' => ['message' => 'rate limit']], 429)]);
-    expect(ambilEw($this)['rekomendasi']['sumber'])->toBe('rule');
-
-    // 2) API sukses tetapi isi jawaban kosong (mis. token habis untuk reasoning)
-    Http::fake(['api.groq.com/*' => Http::response(['choices' => [['message' => ['content' => '']]]], 200)]);
-    expect(ambilEw($this)['rekomendasi']['sumber'])->toBe('rule');
-
-    // 3) driver llm tetapi tanpa API key => tidak ada request keluar
-    config(['pantera.llm.api_key' => null]);
-    Http::fake();
-    expect(ambilEw($this)['rekomendasi']['sumber'])->toBe('rule');
-    Http::assertNothingSent();
+    expect($ew['status'])->toBe('Kritis')
+        ->and($ew['cuaca']['tersedia'])->toBeTrue()
+        ->and($ew['cuaca']['hari_hujan_lebat'])->toBe(3)
+        ->and($ew['prediksi']['hari_terlambat_cuaca'])->toBe(3)
+        ->and($ew['rekomendasi']['sumber'])->toBe('rule')
+        ->and($ew['rekomendasi']['teks'])->toContain('hujan lebat');
 });

@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
+  archiveService,
   earlyWarningService,
   materialService,
   progressService,
@@ -11,7 +14,6 @@ import {
   type ProgresFisik,
   type ProjectDetailResponse,
   type RequestMaterial,
-  type StatusApprovalMaterial,
   type TerminChecklistResponse,
   type TerminListItem,
 } from '../../services';
@@ -22,23 +24,34 @@ import { MaterialRequestModal } from '../../components/admin/MaterialRequestModa
 import { WeatherForecastWidget } from '../../components/admin/WeatherForecastWidget';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
 import {
+  FeedPhotoCollage,
   MultiPhotoPicker,
-  PhotoThumbnailGrid,
 } from '../../components/common/MultiPhotoPicker';
 import { normalizeFotoPaths } from '../../lib/mediaHelpers';
+import { useUrlParam } from '../../lib/urlState';
+import { useProyekStatusSync } from '../../lib/useProyekStatusSync';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
   BackButton,
+  CustomSelect,
   FieldError,
+  FloatingAddButton,
   NumberInput,
   SkeletonDashboard,
+  StatusIndicator,
   WheelDatePicker,
 } from '../../components/ui';
+import {
+  getMaterialApprovalProps,
+  getProjectStatusProps,
+  getTerminStatusProps,
+} from '../../lib/statusMaps';
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
+  Calendar,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -47,9 +60,13 @@ import {
   FileCheck2,
   FileText,
   Flag,
+  Images,
+  Lock,
   Package,
   Plus,
   Printer,
+  Trash2,
+  X,
 } from 'lucide-react';
 
 interface AdminProyekDetailPageProps {
@@ -66,15 +83,37 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
   onGoToKendala,
 }) => {
   const queryClient = useQueryClient();
-  const { showToast } = useUiFeedback();
+  const { confirm, showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const isDesktop = useIsDesktop();
 
-  const [featureView, setFeatureView] = useState<FeatureView>('overview');
+  const [rawView, setRawView] = useUrlParam('view');
+  const featureView: FeatureView =
+    rawView === 'progres' || rawView === 'material' || rawView === 'termin'
+      ? rawView
+      : 'overview';
+  const setFeatureView = (next: FeatureView) => {
+    setRawView(next === 'overview' ? null : next);
+  };
   const [userSelectedTerminId, setUserSelectedTerminId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [milestones, setMilestones] = useState<MilestoneTercapai[]>([]);
 
+  // Modal edit info non-finansial proyek PM
+  const [isEditProyekOpen, setIsEditProyekOpen] = useState(false);
+  const [editNamaProyek, setEditNamaProyek] = useState('');
+  const [editDinas, setEditDinas] = useState('');
+  const [editLokasi, setEditLokasi] = useState('');
+  const [editDeskripsi, setEditDeskripsi] = useState('');
+  const [editMulai, setEditMulai] = useState('');
+  const [editSelesai, setEditSelesai] = useState('');
+  const [editStatusProyek, setEditStatusProyek] = useState<'Aktif' | 'Ditunda' | 'Selesai'>('Aktif');
+  const [savingProyek, setSavingProyek] = useState(false);
+  const [editProyekError, setEditProyekError] = useState<string | null>(null);
+
   // Form progres fisik (mendukung multi-foto - 2.1)
+  const [progresTab, setProgresTab] = useState<'riwayat' | 'form'>('riwayat');
+  const [progresPage, setProgresPage] = useState(1);
   const [tanggalLapor, setTanggalLapor] = useState(() => new Date().toISOString().slice(0, 10));
   const [capaian, setCapaian] = useState<number>(0);
   const [capaianInitialized, setCapaianInitialized] = useState(false);
@@ -89,6 +128,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
   // Termin upload & inline preview state
   const [busyDocType, setBusyDocType] = useState<string | null>(null);
+  const [isProgressPhotoPickerOpen, setIsProgressPhotoPickerOpen] = useState(false);
   const [previewTerminDoc, setPreviewTerminDoc] = useState<{
     idTermin: number;
     idDokumen: number;
@@ -121,6 +161,113 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
     queryKey: ['early-warning', 'project', proyekId],
     queryFn: () => earlyWarningService.getProjectAnalysis(proyekId),
   });
+
+  useProyekStatusSync(
+    proyekId,
+    detail?.proyek.status_proyek,
+    detail?.proyek.siap_keuangan
+  );
+
+  const siapKeuangan = detail?.proyek
+    ? Boolean(
+        detail.proyek.siap_keuangan ??
+          detail.proyek.status_proyek !== 'Menunggu Data Keuangan'
+      )
+    : true;
+
+  const openEditProyek = () => {
+    if (!detail?.proyek) return;
+    const p = detail.proyek;
+    setEditNamaProyek(p.nama_proyek);
+    setEditDinas(p.dinas_pemberi_kerja);
+    setEditLokasi(p.lokasi ?? '');
+    setEditDeskripsi(p.deskripsi ?? '');
+    setEditMulai(p.tanggal_mulai);
+    setEditSelesai(p.tanggal_selesai);
+    setEditStatusProyek(
+      p.status_proyek === 'Ditunda' || p.status_proyek === 'Selesai'
+        ? p.status_proyek
+        : 'Aktif'
+    );
+    setEditProyekError(null);
+    setIsEditProyekOpen(true);
+  };
+
+  const handleSaveProyekInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editNamaProyek.trim() || !editDinas.trim() || !editLokasi.trim()) {
+      setEditProyekError('Nama proyek, dinas pemberi kerja, dan lokasi wajib diisi.');
+      return;
+    }
+    if (editSelesai < editMulai) {
+      setEditProyekError('Tanggal selesai harus sama atau setelah tanggal mulai.');
+      return;
+    }
+    setSavingProyek(true);
+    setEditProyekError(null);
+    try {
+      await projectService.updateProject(proyekId, {
+        nama_proyek: editNamaProyek.trim(),
+        dinas_pemberi_kerja: editDinas.trim(),
+        lokasi: editLokasi.trim(),
+        deskripsi: editDeskripsi.trim() || null,
+        tanggal_mulai: editMulai,
+        tanggal_selesai: editSelesai,
+        ...(siapKeuangan ? { status_proyek: editStatusProyek } : {}),
+      });
+      setIsEditProyekOpen(false);
+      showToast({ type: 'success', message: 'Informasi proyek berhasil diperbarui.' });
+      await invalidateProjectData();
+    } catch (err: unknown) {
+      setEditProyekError(extractApiError(err, 'Gagal memperbarui informasi proyek.'));
+    } finally {
+      setSavingProyek(false);
+    }
+  };
+
+  const handleMarkSelesai = async () => {
+    const ok = await confirm({
+      title: 'Selesaikan Proyek',
+      message: `Tandai proyek ${detail?.proyek.kode_proyek} sebagai Selesai?`,
+      confirmLabel: 'Ya, Tandai Selesai',
+      cancelLabel: 'Batal',
+      variant: 'primary',
+    });
+    if (!ok) return;
+    try {
+      await projectService.markSelesai(proyekId);
+      showToast({ type: 'success', message: 'Status proyek berhasil diubah menjadi Selesai.' });
+      await invalidateProjectData();
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message: extractApiError(err, 'Gagal menandai proyek selesai.'),
+      });
+    }
+  };
+
+  const handleDeleteDraft = async () => {
+    const ok = await confirm({
+      title: 'Hapus Draft Proyek',
+      message: `Hapus draft proyek ${detail?.proyek.kode_proyek}? Hanya proyek baru tanpa data keuangan atau riwayat yang dapat dihapus.`,
+      confirmLabel: 'Ya, Hapus',
+      cancelLabel: 'Batal',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await projectService.deleteProject(proyekId);
+      showToast({ type: 'success', message: 'Draft proyek berhasil dihapus.' });
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await triggerSyncNow();
+      onBack();
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message: extractApiError(err, 'Gagal menghapus draft proyek.'),
+      });
+    }
+  };
 
   useEffect(() => {
     if (capaianInitialized || loadingProg) return;
@@ -175,6 +322,8 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       setMilestones(res.milestone_tercapai);
       setDeskripsi('');
       setFotosProgres([]);
+      setProgresPage(1);
+      setProgresTab('riwayat');
       showToast({
         type: 'success',
         message: `Laporan progres (${res.progres.persentase_realisasi}%) tersimpan.`,
@@ -184,17 +333,6 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       setError(extractApiError(err, 'Gagal menyimpan laporan progres fisik.'));
     } finally {
       setSubmittingProgres(false);
-    }
-  };
-
-  const handleToggleVerifikasiPengawas = async (item: ProgresFisik) => {
-    setError(null);
-    try {
-      await progressService.verifikasiPengawas(item.id_progres, !item.verifikasi_pengawas);
-      showToast({ type: 'success', message: 'Status verifikasi pengawas diperbarui.' });
-      await invalidateProjectData();
-    } catch (err: unknown) {
-      setError(extractApiError(err, 'Gagal memperbarui status verifikasi pengawas.'));
     }
   };
 
@@ -211,6 +349,37 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       await invalidateProjectData();
     } catch (err: unknown) {
       setError(extractApiError(err, 'Gagal mengunggah dokumen termin.'));
+    } finally {
+      setBusyDocType(null);
+    }
+  };
+
+  const availableProgressPhotos = progressList.flatMap((prog) =>
+    normalizeFotoPaths(prog).map((fotoPath, idx) => ({
+      key: `${prog.id_progres}-${idx}-${fotoPath}`,
+      idProgres: prog.id_progres,
+      fotoPath,
+      tanggalLapor: prog.tanggal_lapor,
+      persentase: prog.persentase_realisasi,
+      deskripsi: prog.deskripsi_pekerjaan,
+    }))
+  );
+
+  const handleAttachProgressPhoto = async (idProgres: number, fotoPath: string) => {
+    if (!selectedTerminId) return;
+    setBusyDocType('foto_progres');
+    setError(null);
+    try {
+      await terminService.uploadDokumen(selectedTerminId, {
+        jenis_dokumen: 'foto_progres',
+        id_progres: idProgres,
+        foto_path: fotoPath,
+      });
+      setIsProgressPhotoPickerOpen(false);
+      showToast({ type: 'success', message: 'Foto progres fisik berhasil dilampirkan ke termin.' });
+      await invalidateProjectData();
+    } catch (err: unknown) {
+      setError(extractApiError(err, 'Gagal melampirkan foto progres fisik.'));
     } finally {
       setBusyDocType(null);
     }
@@ -243,32 +412,6 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
     selectedTermin?.status_penagihan === 'Diajukan ke Dinas' ||
     selectedTermin?.status_penagihan === 'SP2D cair';
 
-  const getBadgeTermin = (status: TerminListItem['status_penagihan']) => {
-    switch (status) {
-      case 'SP2D cair':
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-      case 'Siap serah':
-        return 'bg-amber-400 text-amber-950';
-      case 'Diajukan ke Dinas':
-        return 'bg-sky-100 text-sky-800';
-      default:
-        return 'bg-gray-100 text-gray-600';
-    }
-  };
-
-  const getApprovalBadge = (status: StatusApprovalMaterial) => {
-    switch (status) {
-      case 'Diajukan':
-        return 'bg-amber-50 text-amber-700 border border-amber-200';
-      case 'Menunggu Direktur':
-        return 'bg-sky-50 text-sky-700 border border-sky-200';
-      case 'Selesai':
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-      case 'Perlu Revisi':
-        return 'bg-rose-50 text-rose-700 border border-rose-200';
-    }
-  };
-
   const revisiCount = materialList.filter((m) => m.status_approval === 'Perlu Revisi').length;
 
   return (
@@ -291,17 +434,69 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
             }
           />
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
-              <span className="text-[#1877F2]">{detail?.proyek.kode_proyek}</span> —{' '}
-              {detail?.proyek.nama_proyek}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">
+                <span className="text-[#245EDF]">{detail?.proyek.kode_proyek}</span> —{' '}
+                {detail?.proyek.nama_proyek}
+              </h1>
+              {detail?.proyek.status_proyek && (
+                <StatusIndicator {...getProjectStatusProps(detail.proyek.status_proyek)} size="xs" />
+              )}
+            </div>
             <p className="text-xs text-gray-500">
-              {detail?.proyek.dinas_pemberi_kerja} • Realisasi Fisik:{' '}
+              {detail?.proyek.dinas_pemberi_kerja}
+              {detail?.proyek.lokasi ? ` • ${detail.proyek.lokasi}` : ''} • Realisasi Fisik:{' '}
               <strong>{detail?.rekap_progres.persentase_realisasi_terakhir ?? 0}%</strong>
             </p>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openEditProyek}
+            className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50"
+          >
+            <Edit3 className="h-3.5 w-3.5 text-[#245EDF]" />
+            <span>Edit Info Proyek</span>
+          </button>
+
+          {detail?.proyek.status_proyek === 'Aktif' && (
+            <button
+              type="button"
+              onClick={() => void handleMarkSelesai()}
+              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Tandai Selesai</span>
+            </button>
+          )}
+
+          {detail?.proyek.status_proyek === 'Menunggu Data Keuangan' &&
+            progressList.length === 0 &&
+            materialList.length === 0 && (
+              <button
+                type="button"
+                onClick={() => void handleDeleteDraft()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Hapus Draft</span>
+              </button>
+            )}
+        </div>
       </div>
+
+      {!siapKeuangan && detail?.proyek && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <strong>Menunggu Kelengkapan Data Keuangan.</strong> Anda sudah dapat melaporkan
+            progres fisik dan kendala lapangan. Fitur Request Material dan Pengajuan Termin akan
+            aktif otomatis setelah tim Keuangan melengkapi Nilai Kontrak, Pagu RAB, dan Termin.
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
@@ -333,7 +528,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   onClick={() => setUserSelectedTerminId(t.id_termin)}
                   className={`flex flex-col gap-1.5 rounded-2xl p-4 text-left shadow-sm transition sm:p-5 ${
                     isSelected
-                      ? 'bg-[#1877F2] text-white shadow-blue-400/30'
+                      ? 'bg-[#245EDF] text-white shadow-blue-400/30'
                       : 'border border-gray-100 bg-white text-gray-900 hover:border-blue-200'
                   }`}
                 >
@@ -343,13 +538,11 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                     >
                       Termin {t.nomor_termin} ({t.target_persentase}%)
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${getBadgeTermin(
-                        t.status_penagihan
-                      )}`}
-                    >
-                      {t.status_penagihan}
-                    </span>
+                    <StatusIndicator
+                      {...getTerminStatusProps(t.status_penagihan)}
+                      size="xs"
+                      className={isSelected ? '[&_span:last-child]:text-white' : ''}
+                    />
                   </div>
                   <div className={`text-xs ${isSelected ? 'text-white/90' : 'text-gray-600'}`}>
                     Berkas Terverifikasi:{' '}
@@ -383,7 +576,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                 className="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md"
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#1877F2]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
                     <Activity className="h-5 w-5" />
                   </div>
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-gray-700">
@@ -396,7 +589,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                     Laporkan capaian kumulatif, unggah foto dokumentasi, dan tandai pengawas.
                   </p>
                 </div>
-                <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs font-semibold text-[#1877F2]">
+                <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs font-semibold text-[#245EDF]">
                   <span>Buka Fitur</span>
                   <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </div>
@@ -404,12 +597,17 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
               <button
                 type="button"
-                onClick={() => setFeatureView('material')}
-                className="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md"
+                disabled={!siapKeuangan}
+                onClick={() => siapKeuangan && setFeatureView('material')}
+                className={`group flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition ${
+                  siapKeuangan
+                    ? 'border-gray-100 bg-white hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md'
+                    : 'cursor-not-allowed border-gray-100 bg-gray-50/80 opacity-65'
+                }`}
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#1877F2]">
-                    <Package className="h-5 w-5" />
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                    {siapKeuangan ? <Package className="h-5 w-5" /> : <Lock className="h-5 w-5 text-amber-600" />}
                   </div>
                   <div className="flex items-center gap-1">
                     {revisiCount > 0 && (
@@ -418,44 +616,69 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                       </span>
                     )}
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-gray-700">
-                      {materialList.length} Ajuan
+                      {siapKeuangan ? `${materialList.length} Ajuan` : 'Terkunci'}
                     </span>
                   </div>
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-gray-900">Request Material</h3>
                   <p className="mt-1 text-xs text-gray-500">
-                    Ajukan kebutuhan item dan volume material untuk diproses Keuangan.
+                    {siapKeuangan
+                      ? 'Ajukan kebutuhan item dan volume material untuk diproses Keuangan.'
+                      : 'Aktif setelah Keuangan melengkapi Nilai Kontrak, RAB, dan jadwal Termin.'}
                   </p>
                 </div>
-                <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs font-semibold text-[#1877F2]">
-                  <span>Buka Fitur</span>
-                  <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs font-semibold text-[#245EDF]">
+                  <span>{siapKeuangan ? 'Buka Fitur' : 'Menunggu Data Keuangan'}</span>
+                  {siapKeuangan ? (
+                    <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  )}
                 </div>
               </button>
 
               <button
                 type="button"
-                onClick={() => setFeatureView('termin')}
-                className="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md"
+                disabled={!siapKeuangan}
+                onClick={() => siapKeuangan && setFeatureView('termin')}
+                className={`group flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition ${
+                  siapKeuangan
+                    ? 'border-gray-100 bg-white hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md'
+                    : 'cursor-not-allowed border-gray-100 bg-gray-50/80 opacity-65'
+                }`}
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#1877F2]">
-                    <FileCheck2 className="h-5 w-5" />
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                    {siapKeuangan ? (
+                      <FileCheck2 className="h-5 w-5" />
+                    ) : (
+                      <Lock className="h-5 w-5 text-amber-600" />
+                    )}
                   </div>
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-gray-700">
-                    {checklist ? `${checklist.ringkasan.terverifikasi}/${checklist.ringkasan.total} Berkas` : 'Checklist'}
+                    {!siapKeuangan
+                      ? 'Terkunci'
+                      : checklist
+                        ? `${checklist.ringkasan.terverifikasi}/${checklist.ringkasan.total} Berkas`
+                        : 'Checklist'}
                   </span>
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-gray-900">Ajuan Termin &amp; Checklist</h3>
                   <p className="mt-1 text-xs text-gray-500">
-                    Unggah 4 berkas administrasi resmi penagihan Dinas untuk diverifikasi Keuangan.
+                    {siapKeuangan
+                      ? 'Unggah 4 berkas administrasi resmi penagihan Dinas untuk diverifikasi Keuangan.'
+                      : 'Aktif setelah Keuangan menetapkan jadwal dan nominal termin proyek.'}
                   </p>
                 </div>
-                <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs font-semibold text-[#1877F2]">
-                  <span>Buka Fitur</span>
-                  <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                <div className="flex items-center justify-between border-t border-gray-100 pt-3 text-xs font-semibold text-[#245EDF]">
+                  <span>{siapKeuangan ? 'Buka Fitur' : 'Menunggu Data Keuangan'}</span>
+                  {siapKeuangan ? (
+                    <ChevronRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
+                  ) : (
+                    <Lock className="h-3.5 w-3.5 text-amber-600" />
+                  )}
                 </div>
               </button>
             </div>
@@ -466,164 +689,288 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       {/* SUB-HALAMAN 1: INPUT PROGRES FISIK */}
       {featureView === 'progres' && (
         <div className="space-y-5">
-          <WeatherForecastWidget />
-          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-          <div className="space-y-3 lg:col-span-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-              Riwayat Progres Terbaru ({progressList.length})
-            </div>
+          <WeatherForecastWidget
+            cuaca={ew?.cuaca ?? null}
+            lokasi={detail?.proyek.lokasi}
+          />
 
-            {progressList.length === 0 ? (
-              <div className="rounded-2xl border border-gray-100 bg-white p-6 text-center text-xs text-gray-400">
-                Belum ada laporan progres fisik pada proyek ini.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {progressList.map((prog) => {
-                  const fotoPaths = normalizeFotoPaths(prog);
-                  return (
-                    <div
-                      key={prog.id_progres}
-                      className="space-y-2.5 overflow-hidden rounded-2xl border border-gray-100 bg-white p-3.5 shadow-sm text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-extrabold text-[#1877F2]">
-                          {prog.persentase_realisasi}%
-                        </span>
-                        <span className="text-[11px] text-gray-400">
-                          {formatTanggal(prog.tanggal_lapor)}
-                        </span>
-                      </div>
-
-                      <PhotoThumbnailGrid
-                        paths={fotoPaths}
-                        altPrefix={`Foto Progres ${prog.persentase_realisasi}%`}
-                      />
-
-                      <p className="font-medium leading-snug text-gray-800">
-                        {prog.deskripsi_pekerjaan}
-                      </p>
-
-                      <div className="flex items-center justify-between text-[11px] text-gray-400">
-                        <span>{fotoPaths.length} foto terlampir</span>
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleVerifikasiPengawas(prog)}
-                          className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                            prog.verifikasi_pengawas
-                              ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                          }`}
-                        >
-                          {prog.verifikasi_pengawas ? '✓ Pengawas' : 'Tandai Verif. Pengawas'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-6 lg:col-span-8">
-            <div className="border-b border-gray-100 pb-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-800">
-                Form Lapor Progres Pekerjaan
-              </h3>
-            </div>
-
-            <form onSubmit={handleSimpanProgres} noValidate className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block font-medium text-gray-600">Tanggal Lapor</label>
-                  <WheelDatePicker
-                    ariaLabel="Tanggal Lapor Progres"
-                    value={tanggalLapor}
-                    onChange={(val) => setTanggalLapor(val)}
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block font-medium text-gray-600">
-                    Capaian kumulatif (%)
-                  </label>
-                  <div className="relative">
-                    <NumberInput
-                      ariaLabel="Capaian kumulatif persen"
-                      allowDecimal
-                      min={0}
-                      max={100}
-                      value={capaian}
-                      onChange={(val) => setCapaian(val)}
-                      className="pr-8 font-semibold"
-                    />
-                    <span className="pointer-events-none absolute right-3.5 top-2.5 font-bold text-[#1877F2]">
-                      %
-                    </span>
-                  </div>
-                  {ew?.termin_berjalan && (
-                    <div className="mt-1 flex items-center gap-1 text-[10px] text-[#1877F2]">
-                      <Flag className="h-3 w-3" />
-                      <span>
-                        Target Termin {ew.termin_berjalan.nomor_termin}:{' '}
-                        {ew.termin_berjalan.target_persentase}%
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <MultiPhotoPicker
-                files={fotosProgres}
-                onChange={setFotosProgres}
-                label="Foto bukti lapangan (opsional, dapat memilih beberapa foto)"
-              />
-
-              <div>
-                <label className="mb-1 block font-medium text-gray-600">
-                  Deskripsi pekerjaan
-                </label>
-                <textarea
-                  rows={4}
-                  value={deskripsi}
-                  onChange={(e) => {
-                    setDeskripsi(e.target.value);
-                    setProgresErrs({});
-                  }}
-                  placeholder="Tuliskan rincian realisasi pekerjaan di lokasi proyek..."
-                  className={`w-full resize-none rounded-xl border bg-slate-50 p-3.5 leading-relaxed focus:bg-white focus:outline-none ${
-                    progresErrs.deskripsi
-                      ? 'border-rose-400'
-                      : 'border-gray-200 focus:border-[#1877F2]'
-                  }`}
-                />
-                <FieldError message={progresErrs.deskripsi} />
-              </div>
-
-              <div className="flex flex-col items-start justify-between gap-3 border-t border-gray-100 pt-2 sm:flex-row sm:items-center">
-                <div className="text-[11px] text-gray-400">
-                  <span>Jika kendala menghambat, laporkan di menu </span>
-                  <button
-                    type="button"
-                    onClick={onGoToKendala}
-                    className="font-semibold text-[#1877F2] hover:underline"
-                  >
-                    Kendala Proyek
-                  </button>
-                </div>
-
+          <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
+            <div className="border-b border-gray-200 px-4 pt-3.5 sm:px-6 sm:pt-4">
+              <div
+                role="tablist"
+                aria-label="Navigasi progres fisik"
+                className="-mb-px flex items-center gap-6 overflow-x-auto"
+              >
                 <button
-                  type="submit"
-                  disabled={submittingProgres}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-6 py-3 text-xs font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
+                  type="button"
+                  role="tab"
+                  aria-selected={progresTab === 'riwayat'}
+                  onClick={() => setProgresTab('riwayat')}
+                  className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
+                    progresTab === 'riwayat'
+                      ? 'text-[#245EDF]'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>{submittingProgres ? 'Menyimpan…' : 'Simpan laporan'}</span>
+                  <span>Riwayat ({progressList.length})</span>
+                  {progresTab === 'riwayat' &&
+                    (isDesktop ? (
+                      <motion.span
+                        layoutId="progres-tab-underline"
+                        transition={DESKTOP_SPRING}
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ))}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={progresTab === 'form'}
+                  onClick={() => setProgresTab('form')}
+                  className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
+                    progresTab === 'form'
+                      ? 'text-[#245EDF]'
+                      : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <span>Form Laporan Progres Kerjaan</span>
+                  {progresTab === 'form' &&
+                    (isDesktop ? (
+                      <motion.span
+                        layoutId="progres-tab-underline"
+                        transition={DESKTOP_SPRING}
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ))}
                 </button>
               </div>
-            </form>
+            </div>
+
+            <div className="p-3.5 sm:p-6">
+              {progresTab === 'riwayat' ? (
+                progressList.length === 0 ? (
+                  <div className="rounded-xl border border-gray-100 bg-slate-50 p-8 text-center text-xs text-gray-500 sm:text-sm">
+                    Belum ada laporan progres fisik pada proyek ini. Gunakan tab{' '}
+                    <strong>Form Laporan Progres Kerjaan</strong> untuk menambahkan laporan.
+                  </div>
+                ) : (
+                  (() => {
+                    const pageSize = 5;
+                    const totalPages = Math.max(1, Math.ceil(progressList.length / pageSize));
+                    const safePage = Math.min(Math.max(1, progresPage), totalPages);
+                    const startIndex = (safePage - 1) * pageSize;
+                    const visibleItems = progressList.slice(startIndex, startIndex + pageSize);
+
+                    return (
+                      <div className="mx-auto max-w-3xl space-y-4">
+                        {visibleItems.map((prog) => {
+                          const fotoPaths = normalizeFotoPaths(prog);
+                          const reporterName =
+                            prog.pelapor?.nama || detail?.proyek.pembuat?.nama || 'Project Manager';
+                          const initials = reporterName
+                            .split(/\s+/)
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((part: string) => part[0]?.toUpperCase() ?? '')
+                            .join('');
+
+                          return (
+                            <article
+                              key={prog.id_progres}
+                              className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm"
+                            >
+                              <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 sm:px-5 sm:pt-4">
+                                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF]/10 text-xs font-bold text-[#245EDF] sm:h-10 sm:w-10">
+                                    {initials || 'PM'}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-xs font-bold text-gray-900 sm:text-sm">
+                                        {reporterName}
+                                      </span>
+                                      <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#245EDF]">
+                                        Realisasi {prog.persentase_realisasi}%
+                                      </span>
+                                    </div>
+                                    <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-gray-600 sm:text-xs">
+                                      <Calendar className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                                      <span>{formatTanggal(prog.tanggal_lapor)}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="px-3.5 py-3 sm:px-5 sm:py-3.5">
+                                <p className="whitespace-pre-line text-xs leading-relaxed text-gray-800 sm:text-sm">
+                                  {prog.deskripsi_pekerjaan}
+                                </p>
+                              </div>
+
+                              {fotoPaths.length > 0 && (
+                                <FeedPhotoCollage
+                                  paths={fotoPaths}
+                                  altPrefix={`Foto Progres ${prog.persentase_realisasi}%`}
+                                />
+                              )}
+
+                              <div className="flex items-center justify-between border-t border-gray-100 px-3.5 py-2.5 text-[11px] text-gray-600 sm:px-5 sm:text-xs">
+                                <span>{fotoPaths.length} foto terlampir</span>
+                              </div>
+                            </article>
+                          );
+                        })}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-slate-50/70 px-4 py-3 text-xs sm:text-sm">
+                          <span className="font-medium text-gray-700">
+                            Halaman {safePage} dari {totalPages}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={safePage <= 1}
+                              onClick={() => setProgresPage((p) => Math.max(1, p - 1))}
+                              className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              Sebelumnya
+                            </button>
+                            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                              <button
+                                key={pageNum}
+                                type="button"
+                                onClick={() => setProgresPage(pageNum)}
+                                aria-current={pageNum === safePage ? 'page' : undefined}
+                                className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition ${
+                                  pageNum === safePage
+                                    ? 'bg-[#245EDF] text-white shadow-sm'
+                                    : 'border border-gray-200 bg-white text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF]'
+                                }`}
+                              >
+                                {pageNum}
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              disabled={safePage >= totalPages}
+                              onClick={() => setProgresPage((p) => Math.min(totalPages, p + 1))}
+                              className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                              Berikutnya
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()
+                )
+              ) : (
+                <form onSubmit={handleSimpanProgres} noValidate className="space-y-5 text-sm">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block font-semibold text-gray-700">
+                        Tanggal Lapor
+                      </label>
+                      <WheelDatePicker
+                        ariaLabel="Tanggal Lapor Progres"
+                        value={tanggalLapor}
+                        onChange={(val) => setTanggalLapor(val)}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block font-semibold text-gray-700">
+                        Capaian kumulatif (%)
+                      </label>
+                      <div className="relative">
+                        <NumberInput
+                          ariaLabel="Capaian kumulatif persen"
+                          allowDecimal
+                          min={0}
+                          max={100}
+                          value={capaian}
+                          onChange={(val) => setCapaian(val)}
+                          className="pr-8 font-semibold"
+                        />
+                        <span className="pointer-events-none absolute right-3.5 top-2.5 font-bold text-[#245EDF]">
+                          %
+                        </span>
+                      </div>
+                      {ew?.termin_berjalan && (
+                        <div className="mt-1 flex items-center gap-1 text-[11px] text-[#245EDF]">
+                          <Flag className="h-3 w-3" />
+                          <span>
+                            Target Termin {ew.termin_berjalan.nomor_termin}:{' '}
+                            {ew.termin_berjalan.target_persentase}%
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <MultiPhotoPicker
+                    files={fotosProgres}
+                    onChange={setFotosProgres}
+                    label="Foto bukti lapangan (opsional, dapat memilih beberapa foto)"
+                  />
+
+                  <div>
+                    <label className="mb-1.5 block font-semibold text-gray-700">
+                      Deskripsi pekerjaan
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={deskripsi}
+                      onChange={(e) => {
+                        setDeskripsi(e.target.value);
+                        setProgresErrs({});
+                      }}
+                      placeholder="Tuliskan rincian realisasi pekerjaan di lokasi proyek..."
+                      className={`w-full resize-none rounded-xl border bg-slate-50 p-3.5 text-sm leading-relaxed focus:bg-white focus:outline-none ${
+                        progresErrs.deskripsi
+                          ? 'border-rose-400'
+                          : 'border-gray-200 focus:border-[#245EDF]'
+                      }`}
+                    />
+                    <FieldError message={progresErrs.deskripsi} />
+                  </div>
+
+                  <div className="flex flex-col items-start justify-between gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:items-center">
+                    <div className="text-xs text-gray-600">
+                      <span>Jika kendala menghambat, laporkan di menu </span>
+                      <button
+                        type="button"
+                        onClick={onGoToKendala}
+                        className="font-semibold text-[#245EDF] hover:underline"
+                      >
+                        Kendala Proyek
+                      </button>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submittingProgres}
+                      className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#245EDF] px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      <span>{submittingProgres ? 'Menyimpan…' : 'Simpan laporan'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
-        </div>
         </div>
       )}
 
@@ -643,7 +990,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                 setEditingRevisionReq(null);
                 setIsMaterialModalOpen(true);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1877F2] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-600 sm:w-auto"
+              className="hidden items-center justify-center gap-2 rounded-full bg-[#245EDF] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-600 md:inline-flex"
             >
               <Plus className="h-4 w-4" />
               <span>Unggah Ajuan Material</span>
@@ -662,25 +1009,15 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 text-xs shadow-sm sm:p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-[#1877F2]">{req.no_request}</span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                          req.sifat_pengajuan === 'Darurat'
-                            ? 'border border-rose-200 bg-rose-50 text-rose-600'
-                            : 'border border-blue-200 bg-blue-50 text-blue-600'
-                        }`}
-                      >
-                        {req.sifat_pengajuan}
-                      </span>
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-bold text-[#245EDF]">{req.no_request}</span>
+                      <StatusIndicator
+                        label={req.sifat_pengajuan}
+                        tone={req.sifat_pengajuan === 'Darurat' ? 'danger' : 'info'}
+                        size="xs"
+                      />
                     </div>
-                    <span
-                      className={`rounded-full px-3 py-0.5 text-[10px] font-semibold ${getApprovalBadge(
-                        req.status_approval
-                      )}`}
-                    >
-                      {req.status_approval}
-                    </span>
+                    <StatusIndicator {...getMaterialApprovalProps(req.status_approval)} size="xs" />
                   </div>
 
                   <div className="text-[11px] text-gray-500">
@@ -696,7 +1033,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                         className="rounded-xl border border-gray-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-gray-800"
                       >
                         {it.nama_material} —{' '}
-                        <strong className="text-[#1877F2]">
+                        <strong className="text-[#245EDF]">
                           {it.volume} {it.satuan}
                         </strong>
                       </span>
@@ -753,7 +1090,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <span className="font-semibold text-[#1877F2]">
+              <span className="font-semibold text-[#245EDF]">
                 {checklist.ringkasan.persen}% ({checklist.ringkasan.terverifikasi}/
                 {checklist.ringkasan.total} terverifikasi)
               </span>
@@ -777,7 +1114,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   onClick={() => setUserSelectedTerminId(t.id_termin)}
                   className={`rounded-full px-3.5 py-1.5 text-[11px] font-semibold transition ${
                     selectedTermin?.id_termin === t.id_termin
-                      ? 'bg-[#1877F2] text-white'
+                      ? 'bg-[#245EDF] text-white'
                       : 'border border-gray-200 bg-slate-50 text-gray-700 hover:bg-gray-100'
                   }`}
                 >
@@ -809,7 +1146,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                           : dok.catatan_revisi
                             ? 'bg-rose-100 text-rose-600'
                             : dok.diunggah
-                              ? 'bg-sky-100 text-[#1877F2]'
+                              ? 'bg-sky-100 text-[#245EDF]'
                               : 'border-2 border-gray-300 text-gray-400'
                       }`}
                     >
@@ -822,7 +1159,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-[#1877F2]" />
+                        <FileText className="h-4 w-4 text-[#245EDF]" />
                         <span className="font-semibold text-gray-900">{dok.label}</span>
                       </div>
                       {dok.catatan_revisi && (
@@ -842,7 +1179,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                               fileNameHint: dok.path_file ?? dok.jenis_dokumen,
                             })
                           }
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1877F2] hover:underline"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#245EDF] hover:underline"
                         >
                           <Eye className="h-3 w-3" />
                           <span>Lihat berkas terunggah</span>
@@ -851,7 +1188,26 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 pl-9 sm:pl-0">
+                  <div className="flex flex-wrap items-center gap-2 pl-9 sm:pl-0">
+                    {!isTerminLocked && dok.jenis_dokumen === 'foto_progres' && (
+                      <button
+                        type="button"
+                        disabled={isBusy || availableProgressPhotos.length === 0}
+                        onClick={() => setIsProgressPhotoPickerOpen(true)}
+                        title={
+                          availableProgressPhotos.length === 0
+                            ? 'Belum ada foto pada laporan progres fisik'
+                            : 'Pilih foto dari laporan progres fisik'
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50/70 px-3.5 py-1.5 font-semibold text-[#245EDF] transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Images className="h-3.5 w-3.5" />
+                        <span>
+                          Ambil dari Progres ({availableProgressPhotos.length})
+                        </span>
+                      </button>
+                    )}
+
                     {!isTerminLocked && (
                       <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-gray-200 px-3.5 py-1.5 font-medium text-gray-700 hover:bg-gray-100">
                         <span>{isBusy ? 'Mengunggah…' : dok.diunggah ? 'Ganti berkas' : 'Unggah berkas'}</span>
@@ -868,25 +1224,27 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                       </label>
                     )}
 
-                    <span
-                      className={`rounded-full px-3 py-1 text-[11px] font-medium ${
+                    <StatusIndicator
+                      label={
                         dok.status_verifikasi
-                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
+                          ? 'Terverifikasi Keuangan'
                           : dok.catatan_revisi
-                            ? 'border border-rose-200 bg-rose-50 text-rose-700'
+                            ? 'Perlu Revisi'
                             : dok.diunggah
-                              ? 'border border-sky-200 bg-sky-50 text-sky-700'
-                              : 'border border-amber-200 bg-amber-50 text-amber-700'
-                      }`}
-                    >
-                      {dok.status_verifikasi
-                        ? 'Terverifikasi Keuangan'
-                        : dok.catatan_revisi
-                          ? 'Perlu Revisi'
-                          : dok.diunggah
-                            ? 'Menunggu Verifikasi Keuangan'
-                            : 'Belum Diunggah'}
-                    </span>
+                              ? 'Menunggu Verifikasi Keuangan'
+                              : 'Belum Diunggah'
+                      }
+                      tone={
+                        dok.status_verifikasi
+                          ? 'success'
+                          : dok.catatan_revisi
+                            ? 'danger'
+                            : dok.diunggah
+                              ? 'info'
+                              : 'warning'
+                      }
+                      size="xs"
+                    />
                   </div>
                 </div>
               );
@@ -943,6 +1301,232 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
           }
           onClose={() => setPreviewTerminDoc(null)}
         />
+      )}
+
+      {/* Modal Checklist Item Upload */}
+      {featureView === 'material' && siapKeuangan && (
+        <FloatingAddButton
+          label="Ajukan Material"
+          onClick={() => {
+            setEditingRevisionReq(null);
+            setIsMaterialModalOpen(true);
+          }}
+        />
+      )}
+
+      {isProgressPhotoPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pilih Foto dari Progres Fisik"
+          onClick={() => setIsProgressPhotoPickerOpen(false)}
+        >
+          <div
+            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+              <div>
+                <h3 className="text-base font-bold text-gray-900">
+                  Pilih Foto dari Progres Fisik
+                </h3>
+                <p className="text-xs text-gray-600">
+                  Klik satu foto dokumentasi proyek untuk melampirkannya ke dokumen foto progres termin.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup pemilih foto progres"
+                onClick={() => setIsProgressPhotoPickerOpen(false)}
+                className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 overflow-y-auto p-6 sm:grid-cols-2">
+              {availableProgressPhotos.map((item) => {
+                const imgUrl = archiveService.getDigitalFileUrl(item.fotoPath);
+                const isAttaching = busyDocType === 'foto_progres';
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    disabled={isAttaching}
+                    onClick={() => void handleAttachProgressPhoto(item.idProgres, item.fotoPath)}
+                    className="group flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white text-left transition hover:border-[#245EDF] hover:shadow-md disabled:opacity-60"
+                  >
+                    <div className="relative h-40 w-full overflow-hidden bg-slate-100">
+                      {imgUrl ? (
+                        <img
+                          src={imgUrl}
+                          alt={`Foto Progres ${item.persentase}%`}
+                          className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                        />
+                      ) : null}
+                      <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-xs font-bold text-[#245EDF] shadow-sm">
+                        {item.persentase}%
+                      </span>
+                    </div>
+                    <div className="space-y-1 p-3.5">
+                      <div className="text-xs font-semibold text-gray-600">
+                        {formatTanggal(item.tanggalLapor)}
+                      </div>
+                      <p className="line-clamp-2 text-sm font-medium text-gray-900">
+                        {item.deskripsi}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end border-t border-gray-100 px-6 py-3.5">
+              <button
+                type="button"
+                onClick={() => setIsProgressPhotoPickerOpen(false)}
+                className="rounded-full border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+              >
+                Batal
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isEditProyekOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+          onClick={() => setIsEditProyekOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveProyekInfo}
+            noValidate
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+              <h3 className="text-lg font-bold text-gray-900 sm:text-xl">
+                Edit Informasi Proyek — {detail?.proyek.kode_proyek}
+              </h3>
+              <button
+                type="button"
+                aria-label="Tutup edit proyek"
+                onClick={() => setIsEditProyekOpen(false)}
+                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {editProyekError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+                {editProyekError}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block font-semibold text-gray-700">Nama Proyek</label>
+                <input
+                  type="text"
+                  value={editNamaProyek}
+                  onChange={(e) => setEditNamaProyek(e.target.value)}
+                  className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-gray-700">
+                    Dinas / Pemberi Kerja
+                  </label>
+                  <input
+                    type="text"
+                    value={editDinas}
+                    onChange={(e) => setEditDinas(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-gray-700">Lokasi Proyek</label>
+                  <input
+                    type="text"
+                    value={editLokasi}
+                    onChange={(e) => setEditLokasi(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-semibold text-gray-700">Tanggal Mulai</label>
+                  <WheelDatePicker
+                    ariaLabel="Tanggal Mulai Edit"
+                    value={editMulai}
+                    onChange={(val) => setEditMulai(val)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-semibold text-gray-700">Tanggal Selesai</label>
+                  <WheelDatePicker
+                    ariaLabel="Tanggal Selesai Edit"
+                    value={editSelesai}
+                    onChange={(val) => setEditSelesai(val)}
+                  />
+                </div>
+              </div>
+
+              {siapKeuangan && detail?.proyek.status_proyek !== 'Selesai' && (
+                <div>
+                  <label className="mb-1 block font-semibold text-gray-700">Status Proyek</label>
+                  <CustomSelect
+                    ariaLabel="Status Proyek"
+                    value={editStatusProyek}
+                    onChange={(val) =>
+                      setEditStatusProyek(val as 'Aktif' | 'Ditunda' | 'Selesai')
+                    }
+                    options={[
+                      { value: 'Aktif', label: 'Aktif' },
+                      { value: 'Ditunda', label: 'Ditunda' },
+                    ]}
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block font-semibold text-gray-700">
+                  Deskripsi (opsional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={editDeskripsi}
+                  onChange={(e) => setEditDeskripsi(e.target.value)}
+                  className="w-full resize-none rounded-xl border border-gray-200 bg-slate-50 p-3 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-gray-100 pt-3">
+              <button
+                type="button"
+                onClick={() => setIsEditProyekOpen(false)}
+                className="rounded-full border border-gray-200 px-4 py-2 text-gray-600 hover:bg-gray-100"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingProyek}
+                className="rounded-full bg-[#245EDF] px-5 py-2 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+              >
+                {savingProyek ? 'Menyimpan…' : 'Simpan Perubahan'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

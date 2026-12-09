@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
+  authService,
+  earlyWarningService,
   kendalaService,
   projectService,
+  type EarlyWarningAnalysis,
   type KategoriKendala,
   type KendalaLapangan,
   type ProjectListItem,
@@ -11,8 +16,8 @@ import {
 import { extractApiError } from '../../lib/api';
 import { formatTanggal } from '../../lib/formatters';
 import {
+  FeedPhotoCollage,
   MultiPhotoPicker,
-  PhotoThumbnailGrid,
 } from '../../components/common/MultiPhotoPicker';
 import { normalizeFotoPaths } from '../../lib/mediaHelpers';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
@@ -22,11 +27,15 @@ import {
   FieldError,
   NumberInput,
   SkeletonTable,
+  StatusIndicator,
   WheelDatePicker,
 } from '../../components/ui';
 import { WeatherForecastWidget } from '../../components/admin/WeatherForecastWidget';
 import {
   AlertCircle,
+  Building2,
+  Calendar,
+  CheckCircle2,
   Clock,
   Send,
   X,
@@ -46,12 +55,17 @@ export const AdminKendalaPage: React.FC = () => {
   const queryClient = useQueryClient();
   const { showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const currentUser = authService.getCurrentUser();
+  const isDesktop = useIsDesktop();
 
+  const [activeTab, setActiveTab] = useState<'riwayat' | 'lapor'>('riwayat');
+  const [kendalaPage, setKendalaPage] = useState(1);
   const [userProjectId, setUserProjectId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Form state
+  const [judulKendala, setJudulKendala] = useState('');
   const [kategori, setKategori] = useState<KategoriKendala>('Cuaca');
   const [keparahan, setKeparahan] = useState<TingkatKeparahan>('Sedang');
   const [tanggalKejadian, setTanggalKejadian] = useState(() =>
@@ -60,7 +74,10 @@ export const AdminKendalaPage: React.FC = () => {
   const [deskripsi, setDeskripsi] = useState('');
   const [estimasiHari, setEstimasiHari] = useState(1);
   const [fotos, setFotos] = useState<File[]>([]);
-  const [fieldErrors, setFieldErrors] = useState<{ deskripsi?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    judul?: string;
+    deskripsi?: string;
+  }>({});
 
   // Resolve modal
   const [resolvingItem, setResolvingItem] = useState<KendalaLapangan | null>(null);
@@ -72,11 +89,13 @@ export const AdminKendalaPage: React.FC = () => {
   const [resolveErr, setResolveErr] = useState<string | null>(null);
 
   const { data: projects = [], isLoading: loadingProjects } = useQuery<ProjectListItem[]>({
-    queryKey: ['projects', 'admin-kendala'],
+    queryKey: ['projects', 'pm-kendala'],
     queryFn: () => projectService.getProjects(),
   });
 
   const selectedProjectId = userProjectId ?? (projects[0]?.id_proyek ?? null);
+  const selectedProject =
+    projects.find((p) => p.id_proyek === selectedProjectId) ?? projects[0] ?? null;
 
   const { data: kendalaList = [], isLoading: loadingKendala } = useQuery<KendalaLapangan[]>({
     queryKey: ['kendala', 'list', selectedProjectId],
@@ -84,11 +103,24 @@ export const AdminKendalaPage: React.FC = () => {
     queryFn: () => kendalaService.list(selectedProjectId!),
   });
 
+  const { data: ew = null, isLoading: loadingEw } = useQuery<EarlyWarningAnalysis>({
+    queryKey: ['early-warning', 'kendala-weather', selectedProjectId],
+    enabled: Boolean(selectedProjectId),
+    queryFn: () => earlyWarningService.getProjectAnalysis(selectedProjectId!),
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProjectId) return;
+    const errs: { judul?: string; deskripsi?: string } = {};
+    if (!judulKendala.trim()) {
+      errs.judul = 'Judul kendala wajib diisi.';
+    }
     if (!deskripsi.trim()) {
-      setFieldErrors({ deskripsi: 'Deskripsi kendala wajib diisi.' });
+      errs.deskripsi = 'Deskripsi kendala wajib diisi.';
+    }
+    if (errs.judul || errs.deskripsi) {
+      setFieldErrors(errs);
       return;
     }
 
@@ -98,15 +130,20 @@ export const AdminKendalaPage: React.FC = () => {
 
     try {
       const res = await kendalaService.create(selectedProjectId, {
+        judul_kendala: judulKendala.trim(),
         kategori_kendala: kategori,
         tingkat_keparahan: keparahan,
         tanggal_kejadian: tanggalKejadian,
         deskripsi_kendala: deskripsi.trim(),
         estimasi_hari_tertunda: estimasiHari,
+        penanggung_jawab: currentUser?.nama || undefined,
         fotos,
       });
+      setJudulKendala('');
       setDeskripsi('');
       setFotos([]);
+      setKendalaPage(1);
+      setActiveTab('riwayat');
       showToast({
         type: 'success',
         message: `Kendala dilaporkan. Status Early Warning proyek: ${res.early_warning.status}.`,
@@ -115,12 +152,7 @@ export const AdminKendalaPage: React.FC = () => {
       await queryClient.invalidateQueries({ queryKey: ['early-warning'] });
       await triggerSyncNow();
     } catch (err: unknown) {
-      setError(
-        extractApiError(
-          err,
-          'Gagal melaporkan kendala. Pastikan progres fisik proyek sudah pernah diinput.'
-        )
-      );
+      setError(extractApiError(err, 'Gagal melaporkan kendala proyek.'));
     } finally {
       setSubmitting(false);
     }
@@ -162,16 +194,20 @@ export const AdminKendalaPage: React.FC = () => {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-[#1877F2] sm:text-2xl">
-          Kendala Lapangan Proyek
+        <h1 className="text-xl font-bold tracking-tight text-[#245EDF] sm:text-2xl">
+          Kendala Proyek
         </h1>
         <p className="text-xs text-gray-500">
-          Pelaporan hambatan cuaca, material, tenaga kerja, peralatan, dan penyelesaian kendala
+          Pelaporan hambatan lapangan berbasis proyek serta pemantauan prakiraan cuaca Open-Meteo
         </p>
       </div>
 
-      {/* Weather Forecast Widget (LAP-04 & LAP-05) */}
-      <WeatherForecastWidget />
+      {/* Weather Forecast Widget (Informasi non-klik dari backend) */}
+      <WeatherForecastWidget
+        cuaca={ew?.cuaca ?? null}
+        lokasi={ew?.lokasi ?? selectedProject?.lokasi}
+        loading={Boolean(selectedProjectId) && loadingEw}
+      />
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
@@ -180,228 +216,386 @@ export const AdminKendalaPage: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* Daftar Kendala */}
-        <div className="order-1 space-y-3 lg:order-2 lg:col-span-5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-            Riwayat Kendala Proyek ({kendalaList.length})
+      {/* Unified Single Card dengan Top Tab Navbar */}
+      <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
+        <div className="flex flex-col gap-3 border-b border-gray-200 px-5 pt-4 sm:flex-row sm:items-end sm:justify-between">
+          <div
+            role="tablist"
+            aria-label="Navigasi kendala proyek"
+            className="-mb-px flex items-center gap-6 overflow-x-auto"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'riwayat'}
+              onClick={() => setActiveTab('riwayat')}
+              className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors ${
+                activeTab === 'riwayat'
+                  ? 'text-[#245EDF]'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <span>Riwayat Kendala ({kendalaList.length})</span>
+              {activeTab === 'riwayat' &&
+                (isDesktop ? (
+                  <motion.span
+                    layoutId="kendala-tab-underline"
+                    transition={DESKTOP_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ))}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'lapor'}
+              onClick={() => setActiveTab('lapor')}
+              className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors ${
+                activeTab === 'lapor'
+                  ? 'text-[#245EDF]'
+                  : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <span>Lapor Kendala Baru</span>
+              {activeTab === 'lapor' &&
+                (isDesktop ? (
+                  <motion.span
+                    layoutId="kendala-tab-underline"
+                    transition={DESKTOP_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ))}
+            </button>
           </div>
 
-          {loadingProjects || loadingKendala ? (
-            <SkeletonTable rows={3} cols={2} />
-          ) : kendalaList.length === 0 ? (
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-xs text-emerald-800">
-              <div className="font-bold">Belum Ada Kendala Dilaporkan</div>
-              <p className="mt-1">Proyek ini tidak memiliki hambatan operasional tercatat.</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {kendalaList.map((k) => {
-                const fotoPaths = normalizeFotoPaths(k);
-                const isAktif = k.status_penanganan === 'Aktif';
-                return (
-                  <div
-                    key={k.id_kendala}
-                    className={`space-y-2.5 rounded-2xl border p-4 text-xs shadow-sm ${
-                      isAktif ? 'border-amber-200 bg-[#FFFDF5]' : 'border-gray-100 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            isAktif
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'border border-emerald-200 bg-emerald-50 text-emerald-700'
-                          }`}
-                        >
-                          {k.status_penanganan}
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-                          {k.tingkat_keparahan}
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-semibold text-gray-500">
-                        {k.kategori_kendala}
-                      </span>
-                    </div>
-
-                    <p className="leading-relaxed text-gray-800">{k.deskripsi_kendala}</p>
-
-                    <PhotoThumbnailGrid
-                      paths={fotoPaths}
-                      altPrefix={`Foto Kendala ${k.kategori_kendala}`}
-                    />
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/60 pt-2 text-[11px] text-gray-600">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 text-amber-600" />
-                        Tertunda {k.estimasi_hari_tertunda} hari •{' '}
-                        {formatTanggal(k.tanggal_kejadian)}
-                      </span>
-                      {fotoPaths.length > 0 && (
-                        <span className="font-semibold text-[#1877F2]">
-                          {fotoPaths.length} foto terlampir
-                        </span>
-                      )}
-                    </div>
-
-                    {isAktif ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setResolvingItem(k);
-                          setResolveErr(null);
-                        }}
-                        className="w-full rounded-xl bg-emerald-600 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                      >
-                        Tandai Selesai (Resolve)
-                      </button>
-                    ) : (
-                      k.catatan_penyelesaian && (
-                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-900">
-                          <strong>Solusi ({formatTanggal(k.tanggal_resolved)}):</strong>{' '}
-                          {k.catatan_penyelesaian}
-                        </div>
-                      )
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <div className="w-full pb-3 sm:w-72">
+            <label className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+              Proyek Terkait
+            </label>
+            <CustomSelect
+              ariaLabel="Pilih proyek terkait kendala"
+              disabled={loadingProjects || projects.length === 0}
+              value={selectedProjectId ? String(selectedProjectId) : ''}
+              onChange={(val) => {
+                setUserProjectId(val ? Number(val) : null);
+                setKendalaPage(1);
+              }}
+              placeholder={loadingProjects ? 'Memuat proyek...' : 'Pilih proyek Anda...'}
+              options={projects.map((p) => ({
+                value: String(p.id_proyek),
+                label: `${p.kode_proyek} — ${p.nama_proyek}`,
+              }))}
+            />
+          </div>
         </div>
 
-        {/* Form Lapor Kendala Baru */}
-        <div className="order-2 space-y-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7 lg:order-1 lg:col-span-7">
-          <div className="border-b border-gray-100 pb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-            Lapor Kendala Baru
-          </div>
-
-          <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block font-semibold text-gray-700">Pilih Proyek</label>
-                <CustomSelect
-                  ariaLabel="Pilih Proyek"
-                  value={selectedProjectId ? String(selectedProjectId) : ''}
-                  onChange={(val) => setUserProjectId(Number(val))}
-                  options={projects.map((p) => ({
-                    value: String(p.id_proyek),
-                    label: `${p.kode_proyek} — ${p.nama_proyek}`,
-                  }))}
-                  placeholder="Pilih proyek..."
-                />
+        <div className="p-3.5 sm:p-6">
+          {activeTab === 'riwayat' ? (
+            loadingKendala ? (
+              <SkeletonTable rows={3} cols={2} />
+            ) : kendalaList.length === 0 ? (
+              <div className="rounded-xl border border-gray-100 bg-slate-50 p-8 text-center text-xs text-gray-500">
+                Belum ada laporan kendala pada proyek ini. Gunakan tab{' '}
+                <strong>Lapor Kendala Baru</strong> untuk menambahkan laporan.
               </div>
-              <div>
-                <label className="mb-1 block font-semibold text-gray-700">Tanggal Kejadian</label>
-                <WheelDatePicker
-                  ariaLabel="Tanggal Kejadian Kendala"
-                  value={tanggalKejadian}
-                  onChange={(val) => setTanggalKejadian(val)}
-                />
-              </div>
-            </div>
+            ) : (
+              <div className="mx-auto max-w-3xl space-y-4">
+                {(() => {
+                  const activeTotal = kendalaList
+                    .filter((item) => item.status_penanganan === 'Aktif')
+                    .reduce((sum, item) => sum + Number(item.estimasi_hari_tertunda || 0), 0);
+                  const allTotal = kendalaList.reduce(
+                    (sum, item) => sum + Number(item.estimasi_hari_tertunda || 0),
+                    0
+                  );
+                  const estimasiAkumulasi = activeTotal > 0 ? activeTotal : allTotal;
+                  const pageSize = 5;
+                  const totalPages = Math.max(1, Math.ceil(kendalaList.length / pageSize));
+                  const safePage = Math.min(Math.max(1, kendalaPage), totalPages);
+                  const startIndex = (safePage - 1) * pageSize;
+                  const visibleKendala = kendalaList.slice(startIndex, startIndex + pageSize);
 
-            <div>
-              <label className="mb-1.5 block font-semibold text-gray-700">Kategori kendala</label>
-              <div className="flex flex-wrap gap-2">
-                {KATEGORI_LIST.map((kat) => (
-                  <button
-                    key={kat}
-                    type="button"
-                    onClick={() => setKategori(kat)}
-                    className={`rounded-full px-3.5 py-1.5 font-medium transition ${
-                      kategori === kat
-                        ? 'bg-gray-900 text-white shadow-sm'
-                        : 'border border-gray-200 bg-slate-50 text-gray-700 hover:bg-gray-100'
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-100 bg-blue-50/70 px-4 py-3 text-xs sm:text-sm">
+                        <div className="flex items-center gap-2 font-semibold text-gray-800">
+                          <Clock className="h-4 w-4 shrink-0 text-[#245EDF]" />
+                          <span>Akumulasi Estimasi Tertunda Proyek</span>
+                        </div>
+                        <span className="rounded-full bg-[#245EDF] px-3 py-1 text-xs font-bold text-white">
+                          Estimasi akumulasi: {estimasiAkumulasi} hari
+                        </span>
+                      </div>
+
+                      {visibleKendala.map((k) => {
+                        const photos = normalizeFotoPaths(k);
+                        const isAktif = k.status_penanganan === 'Aktif';
+                        const picName: string =
+                          k.penanggung_jawab || currentUser?.nama || 'Project Manager';
+                        const picInitials = picName
+                          .split(/\s+/)
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .map((p: string) => p[0]?.toUpperCase() ?? '')
+                          .join('');
+                        const projectLabel = `${k.proyek?.kode_proyek ?? selectedProject?.kode_proyek ?? '-'} — ${k.proyek?.nama_proyek ?? selectedProject?.nama_proyek ?? '-'}`;
+
+                        return (
+                          <article
+                            key={k.id_kendala}
+                            className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm"
+                          >
+                            <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 sm:px-5 sm:pt-4">
+                              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF]/10 text-xs font-bold text-[#245EDF] sm:h-10 sm:w-10">
+                                  {picInitials || 'PM'}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-bold text-gray-900 sm:text-sm">
+                                      {picName}
+                                    </span>
+                                    <StatusIndicator
+                                      label={k.status_penanganan}
+                                      tone={isAktif ? 'warning' : 'success'}
+                                      size="xs"
+                                    />
+                                  </div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-gray-600 sm:text-xs">
+                                    <span className="inline-flex items-center gap-1 shrink-0">
+                                      <Calendar className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                                      <span>{formatTanggal(k.tanggal_kejadian)}</span>
+                                    </span>
+                                    <span className="inline-flex min-w-0 items-center gap-1">
+                                      <Building2 className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                                      <span className="truncate">{projectLabel}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {isAktif && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setResolvingItem(k);
+                                    setResolveErr(null);
+                                  }}
+                                  className="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 sm:min-h-[34px] sm:px-3.5 sm:text-xs"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  <span>Tandai Selesai</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="space-y-1.5 px-3.5 py-3 sm:px-5 sm:py-3.5">
+                              <h4 className="text-sm font-bold text-gray-900 sm:text-base">
+                                {k.judul_kendala || k.kategori_kendala}
+                              </h4>
+                              <p className="whitespace-pre-line text-xs leading-relaxed text-gray-800 sm:text-sm">
+                                {k.deskripsi_kendala}
+                              </p>
+                            </div>
+
+                            {photos.length > 0 && (
+                              <FeedPhotoCollage paths={photos} altPrefix="Foto Kendala" />
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-3.5 py-2.5 text-[11px] text-gray-700 sm:px-5 sm:text-xs">
+                              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-gray-700">
+                                {k.tingkat_keparahan} ({k.kategori_kendala})
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800">
+                                <Clock className="h-3 w-3 text-amber-600" />
+                                <span>Estimasi tertunda: {k.estimasi_hari_tertunda} hari</span>
+                              </span>
+                            </div>
+
+                            {!isAktif && k.catatan_penyelesaian && (
+                              <div className="border-t border-emerald-100 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900 sm:px-5">
+                                <strong>Solusi ({formatTanggal(k.tanggal_resolved)}):</strong>{' '}
+                                {k.catatan_penyelesaian}
+                              </div>
+                            )}
+                          </article>
+                        );
+                      })}
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-slate-50/70 px-4 py-3 text-xs sm:text-sm">
+                        <span className="font-medium text-gray-700">
+                          Halaman {safePage} dari {totalPages}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safePage <= 1}
+                            onClick={() => setKendalaPage((p) => Math.max(1, p - 1))}
+                            className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Sebelumnya
+                          </button>
+                          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
+                            <button
+                              key={pageNum}
+                              type="button"
+                              onClick={() => setKendalaPage(pageNum)}
+                              aria-current={pageNum === safePage ? 'page' : undefined}
+                              className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition ${
+                                pageNum === safePage
+                                  ? 'bg-[#245EDF] text-white shadow-sm'
+                                  : 'border border-gray-200 bg-white text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF]'
+                              }`}
+                            >
+                              {pageNum}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            disabled={safePage >= totalPages}
+                            onClick={() => setKendalaPage((p) => Math.min(totalPages, p + 1))}
+                            className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Berikutnya
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            )
+          ) : (
+            <form onSubmit={handleSubmit} noValidate className="space-y-5 text-sm">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block font-semibold text-gray-700">Judul Kendala</label>
+                  <input
+                    type="text"
+                    value={judulKendala}
+                    onChange={(e) => {
+                      setJudulKendala(e.target.value);
+                      setFieldErrors((p) => ({ ...p, judul: undefined }));
+                    }}
+                    placeholder="Contoh: Banjir akses jalan menuju jembatan"
+                    className={`min-h-[44px] w-full rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm focus:bg-white focus:outline-none ${
+                      fieldErrors.judul
+                        ? 'border-rose-400'
+                        : 'border-gray-200 focus:border-[#245EDF]'
                     }`}
-                  >
-                    {kat}
-                  </button>
-                ))}
+                  />
+                  <FieldError message={fieldErrors.judul} />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block font-semibold text-gray-700">
+                    Penanggung Jawab
+                  </label>
+                  <div className="flex min-h-[44px] w-full items-center rounded-xl border border-gray-200 bg-slate-100/80 px-3.5 py-2.5 text-sm font-medium text-gray-700">
+                    {currentUser?.nama || 'Akun Pelapor'}
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="mb-1.5 block font-semibold text-gray-700">
-                Tingkat keparahan
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {KEPARAHAN_LIST.map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setKeparahan(lvl)}
-                    className={`rounded-full px-3.5 py-1.5 font-medium transition ${
-                      keparahan === lvl
-                        ? lvl === 'Berat'
-                          ? 'bg-rose-600 text-white shadow-sm'
-                          : lvl === 'Sedang'
-                            ? 'bg-amber-500 text-white shadow-sm'
-                            : 'bg-emerald-600 text-white shadow-sm'
-                        : 'border border-gray-200 bg-slate-50 text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="mb-1.5 block font-semibold text-gray-700">
+                    Kategori Kendala
+                  </label>
+                  <CustomSelect
+                    ariaLabel="Kategori kendala"
+                    value={kategori}
+                    onChange={(val) => setKategori(val as KategoriKendala)}
+                    options={KATEGORI_LIST.map((kat) => ({ value: kat, label: kat }))}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block font-semibold text-gray-700">
+                    Tingkat Keparahan
+                  </label>
+                  <CustomSelect
+                    ariaLabel="Tingkat keparahan"
+                    value={keparahan}
+                    onChange={(val) => setKeparahan(val as TingkatKeparahan)}
+                    options={KEPARAHAN_LIST.map((kep) => ({ value: kep, label: kep }))}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block font-semibold text-gray-700">Tanggal Kejadian</label>
+                  <WheelDatePicker
+                    ariaLabel="Tanggal kejadian kendala"
+                    value={tanggalKejadian}
+                    onChange={(val) => setTanggalKejadian(val)}
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block font-semibold text-gray-700">
+                    Estimasi Hari Tertunda
+                  </label>
+                  <NumberInput
+                    ariaLabel="Estimasi hari tertunda"
+                    min={0}
+                    value={estimasiHari}
+                    onChange={(val) => setEstimasiHari(val)}
+                    className="font-semibold"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="mb-1 block font-semibold text-gray-700">Deskripsi kendala</label>
-              <textarea
-                rows={4}
-                value={deskripsi}
-                onChange={(e) => {
-                  setDeskripsi(e.target.value);
-                  setFieldErrors({});
-                }}
-                placeholder="Jelaskan hambatan lapangan dan dampaknya terhadap pekerjaan..."
-                className={`w-full resize-none rounded-xl border bg-slate-50 p-3.5 leading-relaxed focus:bg-white focus:outline-none ${
-                  fieldErrors.deskripsi
-                    ? 'border-rose-400'
-                    : 'border-gray-200 focus:border-[#1877F2]'
-                }`}
-              />
-              <FieldError message={fieldErrors.deskripsi} />
-            </div>
-
-            <div className="space-y-4">
               <div>
-                <label className="mb-1 block font-semibold text-gray-700">
-                  Estimasi hari terhenti
+                <label className="mb-1.5 block font-semibold text-gray-700">
+                  Deskripsi Detail Kendala
                 </label>
-                <NumberInput
-                  ariaLabel="Estimasi hari terhenti"
-                  min={0}
-                  max={365}
-                  value={estimasiHari}
-                  onChange={(val) => setEstimasiHari(val)}
-                  className="font-semibold max-w-xs"
+                <textarea
+                  rows={4}
+                  value={deskripsi}
+                  onChange={(e) => {
+                    setDeskripsi(e.target.value);
+                    setFieldErrors((p) => ({ ...p, deskripsi: undefined }));
+                  }}
+                  placeholder="Jelaskan kondisi hambatan lapangan dan dampaknya..."
+                  className={`w-full rounded-xl border bg-slate-50 p-3.5 text-sm focus:bg-white focus:outline-none ${
+                    fieldErrors.deskripsi
+                      ? 'border-rose-400'
+                      : 'border-gray-200 focus:border-[#245EDF]'
+                  }`}
                 />
+                <FieldError message={fieldErrors.deskripsi} />
               </div>
 
-              {/* LAP-06 & 2.1: Multi-foto dengan pilihan Kamera vs Galeri */}
               <MultiPhotoPicker
                 files={fotos}
                 onChange={setFotos}
-                label="Foto bukti kendala (opsional, dapat lebih dari satu)"
+                label="Upload foto kendala (opsional — laporan tetap dapat dikirim tanpa foto)"
               />
-            </div>
 
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                disabled={submitting || !selectedProjectId}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1877F2] px-6 py-3 text-xs font-medium text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
-              >
-                <Send className="h-3.5 w-3.5" />
-                <span>{submitting ? 'Mengirim…' : 'Kirim laporan'}</span>
-              </button>
-            </div>
-          </form>
+              <div className="flex justify-end border-t border-gray-100 pt-4">
+                <button
+                  type="submit"
+                  disabled={submitting || !selectedProjectId}
+                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#245EDF] px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
+                >
+                  <Send className="h-4 w-4" />
+                  <span>{submitting ? 'Mengirim…' : 'Kirim laporan'}</span>
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
 
@@ -415,23 +609,23 @@ export const AdminKendalaPage: React.FC = () => {
             onSubmit={handleResolveSubmit}
             noValidate
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 text-xs shadow-2xl"
+            className="w-full max-w-xl space-y-5 rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
           >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900">Tandai Kendala Selesai</h3>
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+              <h3 className="text-lg font-bold text-gray-900 sm:text-xl">Tandai Kendala Selesai</h3>
               <button
                 type="button"
                 aria-label="Tutup"
                 onClick={() => setResolvingItem(null)}
-                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="rounded-full p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div>
-                <label className="mb-1 block font-semibold text-gray-700">Tanggal Selesai</label>
+                <label className="mb-1.5 block font-semibold text-gray-700">Tanggal Selesai</label>
                 <WheelDatePicker
                   ariaLabel="Tanggal Selesai Kendala"
                   value={tanggalResolved}
@@ -439,37 +633,37 @@ export const AdminKendalaPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-gray-700">
+                <label className="mb-1.5 block font-semibold text-gray-700">
                   Catatan Solusi Penanganan
                 </label>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={catatanSelesai}
                   onChange={(e) => {
                     setCatatanSelesai(e.target.value);
                     setResolveErr(null);
                   }}
                   placeholder="Jelaskan tindakan penyelesaian yang telah dilakukan..."
-                  className={`w-full rounded-xl border bg-slate-50 p-3 focus:bg-white focus:outline-none ${
-                    resolveErr ? 'border-rose-400' : 'border-gray-200 focus:border-[#1877F2]'
+                  className={`w-full rounded-xl border bg-slate-50 p-3.5 text-sm focus:bg-white focus:outline-none ${
+                    resolveErr ? 'border-rose-400' : 'border-gray-200 focus:border-[#245EDF]'
                   }`}
                 />
                 <FieldError message={resolveErr} />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-gray-100 pt-2">
+            <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
               <button
                 type="button"
                 onClick={() => setResolvingItem(null)}
-                className="rounded-full border border-gray-200 px-4 py-2 text-gray-600 hover:bg-gray-100"
+                className="min-h-[44px] rounded-full border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-100"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={resolvingSubmit}
-                className="rounded-full bg-emerald-600 px-5 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="min-h-[44px] rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
               >
                 {resolvingSubmit ? 'Menyimpan…' : 'Simpan Penyelesaian'}
               </button>

@@ -11,8 +11,8 @@ import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatTanggal } from '../../lib/formatters';
 import { EarlyWarningStatusBadge } from '../../components/common/EarlyWarningVisuals';
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
-import { SkeletonDashboard } from '../../components/ui';
-import { AlertCircle, ChevronRight, Search } from 'lucide-react';
+import { MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
+import { AlertCircle, Building2, Calendar, ChevronRight, FileCheck2, Search } from 'lucide-react';
 
 interface SekretarisTerminListPageProps {
   onSelectProyek: (idProyek: number) => void;
@@ -22,7 +22,9 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
   onSelectProyek,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedStatus, setSelectedStatus] = useState<'Semua' | EarlyWarningStatus>('Semua');
+  const [selectedStatus, setSelectedStatus] = useState<
+    'Semua' | 'Menunggu Keuangan' | EarlyWarningStatus
+  >('Semua');
 
   const {
     data: projects = [],
@@ -45,13 +47,18 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
   const enriched = projects.map((proj) => {
     const ew = ewByProject.get(proj.id_proyek);
     const status: EarlyWarningStatus = ew?.status ?? 'Aman';
+    const menungguKeuangan =
+      proj.status_proyek === 'Menunggu Data Keuangan' || proj.siap_keuangan === false;
     return {
       ...proj,
+      menungguKeuangan,
       ewStatus: status,
       estimasiTelat: ew?.estimasi_hari_terlambat ?? 0,
       estimasiKerugian: ew?.estimasi_kerugian ?? 0,
     };
   });
+
+  const menungguKeuanganCount = enriched.filter((p) => p.menungguKeuangan).length;
 
   const filteredList = enriched.filter((item) => {
     const q = searchTerm.toLowerCase();
@@ -59,7 +66,12 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
       item.nama_proyek.toLowerCase().includes(q) ||
       item.dinas_pemberi_kerja.toLowerCase().includes(q) ||
       item.kode_proyek.toLowerCase().includes(q);
-    const matchStatus = selectedStatus === 'Semua' || item.ewStatus === selectedStatus;
+    const matchStatus =
+      selectedStatus === 'Semua'
+        ? true
+        : selectedStatus === 'Menunggu Keuangan'
+          ? item.menungguKeuangan
+          : item.ewStatus === selectedStatus;
     return matchSearch && matchStatus;
   });
 
@@ -77,7 +89,7 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl sm:text-2xl font-bold text-[#1877F2] tracking-tight">
+      <h1 className="text-xl sm:text-2xl font-bold text-[#245EDF] tracking-tight">
         Pemantauan Proyek &amp; Termin
       </h1>
 
@@ -136,14 +148,14 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
 
           {/* Filter and Search Bar */}
           <div className="flex flex-col gap-3 border-b border-gray-200 pb-0 pt-2 sm:flex-row sm:items-end sm:justify-between">
-            <div className="relative flex w-full items-center sm:w-64 sm:pb-2">
-              <Search className="pointer-events-none absolute left-3.5 h-3.5 w-3.5 text-gray-400" />
+            <div className="flex w-full items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3.5 py-0.5 shadow-sm sm:mb-2 sm:w-72">
+              <Search className="h-4 w-4 shrink-0 text-gray-400" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Cari kode, dinas, atau judul..."
-                className="w-full rounded-full border border-gray-200 bg-white py-2 pl-9 pr-4 text-xs text-gray-800 placeholder-gray-400 shadow-sm focus:border-[#1877F2] focus:outline-none"
+                className="min-h-[42px] w-full flex-1 bg-white py-2 text-sm text-gray-800 placeholder-gray-400 focus:outline-none"
               />
             </div>
 
@@ -152,7 +164,7 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
               aria-label="Filter status pemantauan proyek"
               className="-mb-px flex items-center gap-5 overflow-x-auto px-1"
             >
-              {(['Semua', 'Aman', 'Waspada', 'Kritis'] as const).map((st) => {
+              {(['Semua', 'Menunggu Keuangan', 'Aman', 'Waspada', 'Kritis'] as const).map((st) => {
                 const isActive = selectedStatus === st;
                 return (
                   <button
@@ -163,69 +175,139 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                     onClick={() => setSelectedStatus(st)}
                     className={`shrink-0 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-xs font-semibold transition ${
                       isActive
-                        ? 'border-[#1877F2] text-[#1877F2]'
+                        ? 'border-[#245EDF] text-[#245EDF]'
                         : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
                     }`}
                   >
-                    {st}
+                    {st === 'Menunggu Keuangan' && menungguKeuanganCount > 0
+                      ? `${st} (${menungguKeuanganCount})`
+                      : st}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+          {menungguKeuanganCount > 0 && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                Terdapat <strong>{menungguKeuanganCount} proyek baru</strong> dari Project Manager
+                yang menunggu kelengkapan Nilai Kontrak, Pagu RAB, dan Termin. Klik baris proyek
+                untuk mengisi data keuangan.
+              </span>
+            </div>
+          )}
+
+          <div>
             {filteredList.length === 0 ? (
-              <div className="p-10 text-center text-xs text-gray-400">
+              <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center text-xs text-gray-400 shadow-sm">
                 Tidak ada proyek yang sesuai filter.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[740px] border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-gray-100 bg-white text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                      <th className="py-3 px-4 pl-6">Kode</th>
-                      <th className="py-3 px-4">Dinas Pemberi Kerja</th>
-                      <th className="py-3 px-4">Nama Proyek</th>
-                      <th className="py-3 px-4">Termin Berjalan</th>
-                      <th className="py-3 px-4">Tenggat</th>
-                      <th className="py-3 px-4 text-center">Early Warning</th>
-                      <th className="w-12 py-3 pl-2 pr-4"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100/80 text-xs text-gray-800">
-                    {filteredList.map((item) => (
-                      <tr
-                        key={item.id_proyek}
-                        onClick={() => onSelectProyek(item.id_proyek)}
-                        className="group cursor-pointer transition hover:bg-blue-50/50"
-                      >
-                        <td className="py-3.5 px-4 pl-6 font-mono font-bold text-[#1877F2]">
-                          {item.kode_proyek}
-                        </td>
-                        <td className="py-3.5 px-4">{item.dinas_pemberi_kerja}</td>
-                        <td className="py-3.5 px-4 font-medium text-gray-900">
-                          {item.nama_proyek}
-                        </td>
-                        <td className="py-3.5 px-4 text-gray-700">
-                          {item.posisi_termin_berjalan
-                            ? `Termin ${item.posisi_termin_berjalan.nomor_termin} (${item.posisi_termin_berjalan.status_penagihan})`
-                            : 'Selesai'}
-                        </td>
-                        <td className="py-3.5 px-4 text-gray-700">
-                          {formatTanggal(item.posisi_termin_berjalan?.tenggat_waktu)}
-                        </td>
-                        <td className="py-3.5 px-4 text-center">
+              <>
+                <div className="space-y-3 md:hidden">
+                  {filteredList.map((item) => (
+                    <MobileEntityCard
+                      key={item.id_proyek}
+                      onClick={() => onSelectProyek(item.id_proyek)}
+                      leading={
+                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-mono text-[10px] font-bold text-[#245EDF]">
+                          {item.kode_proyek.slice(0, 4)}
+                        </div>
+                      }
+                      title={item.nama_proyek}
+                      subtitle={
+                        <span className="inline-flex items-center gap-1.5">
+                          <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span>
+                            {item.kode_proyek} • {item.dinas_pemberi_kerja}
+                          </span>
+                        </span>
+                      }
+                      meta={
+                        <span className="inline-flex items-center gap-1">
+                          <FileCheck2 className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span>
+                            {item.menungguKeuangan
+                              ? 'Menunggu Data Keuangan'
+                              : item.posisi_termin_berjalan
+                                ? `Termin ${item.posisi_termin_berjalan.nomor_termin} (${item.posisi_termin_berjalan.status_penagihan})`
+                                : 'Selesai'}
+                          </span>
+                        </span>
+                      }
+                      trailing={
+                        <>
                           <EarlyWarningStatusBadge status={item.ewStatus} />
-                        </td>
-                        <td className="py-3.5 pl-2 pr-5 text-right">
-                          <ChevronRight className="inline-block h-4 w-4 text-gray-400 transition group-hover:text-[#1877F2]" />
-                        </td>
+                          <ChevronRight className="h-4 w-4 text-gray-400" />
+                        </>
+                      }
+                      footer={
+                        <span className="inline-flex items-center gap-1 text-slate-500">
+                          <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span>Tenggat: {formatTanggal(item.posisi_termin_berjalan?.tenggat_waktu)}</span>
+                        </span>
+                      }
+                    />
+                  ))}
+                </div>
+
+                <div className="hidden overflow-x-auto px-0.5 pb-1 md:block">
+                  <table className="pantera-card-table min-w-[740px]">
+                    <thead>
+                      <tr>
+                        <th className="px-4 pl-6">Kode</th>
+                        <th className="px-4">Dinas Pemberi Kerja</th>
+                        <th className="px-4">Nama Proyek</th>
+                        <th className="px-4">Termin Berjalan</th>
+                        <th className="px-4">Tenggat</th>
+                        <th className="px-4">Early Warning</th>
+                        <th className="w-12 pl-2 pr-4"></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="text-xs text-gray-800">
+                      {filteredList.map((item) => (
+                        <tr
+                          key={item.id_proyek}
+                          onClick={() => onSelectProyek(item.id_proyek)}
+                          className="group cursor-pointer"
+                        >
+                          <td className="py-3.5 px-4 pl-6 font-mono font-bold text-[#245EDF]">
+                            {item.kode_proyek}
+                          </td>
+                          <td className="py-3.5 px-4">{item.dinas_pemberi_kerja}</td>
+                          <td className="py-3.5 px-4 font-medium text-gray-900">
+                            {item.nama_proyek}
+                          </td>
+                          <td className="py-3.5 px-4 text-gray-700">
+                            {item.menungguKeuangan ? (
+                              <StatusIndicator
+                                label="Menunggu Data Keuangan"
+                                tone="warning"
+                                size="xs"
+                              />
+                            ) : item.posisi_termin_berjalan ? (
+                              `Termin ${item.posisi_termin_berjalan.nomor_termin} (${item.posisi_termin_berjalan.status_penagihan})`
+                            ) : (
+                              <StatusIndicator label="Selesai" tone="success" size="xs" />
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-gray-700">
+                            {formatTanggal(item.posisi_termin_berjalan?.tenggat_waktu)}
+                          </td>
+                          <td className="py-3.5 px-4">
+                            <EarlyWarningStatusBadge status={item.ewStatus} />
+                          </td>
+                          <td className="py-3.5 pl-2 pr-5 text-right">
+                            <ChevronRight className="inline-block h-4 w-4 text-gray-400 transition group-hover:text-[#245EDF]" />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         </>

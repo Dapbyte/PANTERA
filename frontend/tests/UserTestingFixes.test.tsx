@@ -8,10 +8,12 @@ import { DocumentPreviewModal } from '../src/components/common/DocumentPreviewMo
 import { INTRO_SEEN_KEY, PanteraIntroSplash } from '../src/components/common/PanteraIntroSplash';
 import { CustomSelect, WheelDatePicker } from '../src/components/ui';
 import { api } from '../src/lib/api';
+import App from '../src/App';
 import { UiFeedbackProvider } from '../src/context/UiFeedbackContext';
 import { SekretarisTerminListPage } from '../src/pages/sekretaris/SekretarisTerminListPage';
 import { SekretarisValidasiPage } from '../src/pages/sekretaris/SekretarisValidasiPage';
 import {
+  authService,
   bankCreditService,
   earlyWarningService,
   materialService,
@@ -390,12 +392,39 @@ describe('User Testing Fixes Regression Suite', () => {
     const waspadaTab = screen.getByRole('tab', { name: 'Waspada' });
 
     expect(semuaTab).toHaveAttribute('aria-selected', 'true');
-    expect(semuaTab.className).toContain('border-[#1877F2]');
+    expect(semuaTab.className).toContain('border-[#245EDF]');
     expect(semuaTab.className).not.toContain('rounded-full');
 
     fireEvent.click(waspadaTab);
     expect(waspadaTab).toHaveAttribute('aria-selected', 'true');
-    expect(waspadaTab.className).toContain('border-[#1877F2]');
+    expect(waspadaTab.className).toContain('border-[#245EDF]');
     expect(semuaTab).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('App resets protected path to / and authService ignores orphaned pantera_user without token', async () => {
+    localStorage.removeItem('pantera_token');
+    localStorage.setItem(
+      'pantera_user',
+      JSON.stringify({ id_pengguna: 1, nama: 'Stale User', email: 'stale@pantera.id', peran: 'Direktur', status_aktif: true })
+    );
+    sessionStorage.setItem(INTRO_SEEN_KEY, '1');
+    window.history.replaceState(null, '', '/direktur/beranda');
+
+    expect(authService.getCurrentUser()).toBeNull();
+    expect(localStorage.getItem('pantera_user')).toBeNull();
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <UiFeedbackProvider>
+          <App />
+        </UiFeedbackProvider>
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByText('Masuk ke Akun Anda')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/');
+    });
   });
 });

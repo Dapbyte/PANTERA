@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\ArsipDokumen;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreArsipRequest extends FormRequest
 {
@@ -29,7 +31,7 @@ class StoreArsipRequest extends FormRequest
             'pihak_penyedia' => ['required', 'string', 'max:255'],
             'kode_arsip' => ['nullable', 'string', 'max:100', 'unique:arsip_dokumen,kode_arsip'],
             'judul_dokumen' => ['required', 'string', 'max:255'],
-            'jenis_arsip' => ['required', 'string', 'max:255'],
+            'jenis_arsip' => ['required', 'string', Rule::in(ArsipDokumen::JENIS_KEUANGAN)],
             'tanggal_arsip' => ['required', 'date_format:Y-m-d', 'after_or_equal:1990-01-01', 'before_or_equal:2100-12-31'],
             'tipe_penyimpanan' => ['required', 'in:Fisik,Digital,Hibrida'],
 
@@ -63,6 +65,7 @@ class StoreArsipRequest extends FormRequest
             'kode_arsip.unique' => 'Kode arsip sudah terdaftar.',
             'judul_dokumen.required' => 'Judul dokumen wajib diisi.',
             'jenis_arsip.required' => 'Jenis arsip wajib diisi.',
+            'jenis_arsip.in' => 'Jenis arsip harus berupa dokumen keuangan (Nota, Kwitansi, Invoice, Bukti Pembayaran, atau Faktur).',
             'tanggal_arsip.required' => 'Tanggal arsip wajib diisi.',
             'tanggal_arsip.date_format' => 'Format tanggal arsip harus YYYY-MM-DD.',
             'tanggal_arsip.after_or_equal' => 'Tanggal arsip minimal tahun 1990.',

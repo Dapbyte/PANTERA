@@ -3,6 +3,11 @@
  * Selaras 1:1 dengan Schema Database, Services, & Controllers Backend Laravel
  */
 
+import type {
+  EarlyWarningCuaca,
+  RolePantera,
+} from './contracts';
+
 // ==========================================
 // 1. GENERIC API RESPONSE TYPES
 // ==========================================
@@ -26,12 +31,13 @@ export interface ApiValidationError {
 // 2. AUTHENTICATION & USER MANAGEMENT
 // ==========================================
 
-export type UserRole = 'Direktur' | 'SekretarisKeuangan' | 'AdminLapangan';
+export type UserRole = RolePantera;
 
 export interface UserProjectAccessSummary {
   id_proyek: number;
   kode_proyek: string;
   nama_proyek: string;
+  status_proyek?: ProjectStatus;
 }
 
 export interface User {
@@ -45,6 +51,7 @@ export interface User {
   nomor_kontak: string | null;
   divisi: string | null;
   proyek_akses?: UserProjectAccessSummary[];
+  proyek_dibuat?: UserProjectAccessSummary[];
   created_at?: string;
   updated_at?: string;
 }
@@ -106,7 +113,7 @@ export interface UpdateUserPayload {
 // 3. PROJECT MANAGEMENT & RAB
 // ==========================================
 
-export type ProjectStatus = 'Aktif' | 'Selesai' | 'Ditunda' | 'Dibatalkan' | string;
+export type ProjectStatus = 'Menunggu Data Keuangan' | 'Aktif' | 'Ditunda' | 'Selesai' | string;
 
 export type TerminStatus = 'Belum siap' | 'Siap serah' | 'Diajukan ke Dinas' | 'SP2D cair';
 
@@ -126,15 +133,15 @@ export interface Termin {
   id_proyek: number;
   nomor_termin: number;
   target_persentase: number;
-  nilai_tagihan: number | string;
+  nilai_tagihan?: number | string | null;
   tenggat_waktu: string;
   status_penagihan: TerminStatus;
-  estimasi_kerugian: number | string;
-  tanggal_pengajuan: string | null;
-  nomor_surat_serah: string | null;
-  nomor_sp2d: string | null;
-  tanggal_cair: string | null;
-  catatan_koreksi_dinas: string | null;
+  estimasi_kerugian?: number | string | null;
+  tanggal_pengajuan?: string | null;
+  nomor_surat_serah?: string | null;
+  nomor_sp2d?: string | null;
+  tanggal_cair?: string | null;
+  catatan_koreksi_dinas?: string | null;
   dokumen_termin?: DokumenTermin[];
   created_at?: string;
   updated_at?: string;
@@ -157,15 +164,18 @@ export interface Proyek {
   kode_proyek: string;
   nama_proyek: string;
   dinas_pemberi_kerja: string;
-  nilai_kontrak: number | string;
+  lokasi?: string | null;
+  deskripsi?: string | null;
+  nilai_kontrak?: number | string | null;
   tanggal_mulai: string;
   tanggal_selesai: string;
   status_proyek: ProjectStatus;
+  siap_keuangan?: boolean;
   created_at?: string;
   updated_at?: string;
 
   // Relations
-  pembuat?: User;
+  pembuat?: Pick<User, 'id_pengguna' | 'nama' | 'email'> | User;
   rab?: Rab | null;
   termin?: Termin[];
   progres_fisik?: ProgresFisik[];
@@ -174,23 +184,28 @@ export interface Proyek {
 
 export interface ProjectListItem {
   id_proyek: number;
+  id_pembuat?: number;
   kode_proyek: string;
   nama_proyek: string;
   dinas_pemberi_kerja: string;
-  nilai_kontrak: number;
+  lokasi?: string | null;
+  deskripsi?: string | null;
+  nilai_kontrak?: number | null;
   tanggal_mulai: string;
   tanggal_selesai: string;
   status_proyek: ProjectStatus;
-  ringkasan_rab: {
+  siap_keuangan?: boolean;
+  pembuat?: Pick<User, 'id_pengguna' | 'nama' | 'email'> | null;
+  ringkasan_rab?: {
     total_pagu: number;
     sisa_pagu: number;
     versi_rab: string;
-  };
+  } | null;
   posisi_termin_berjalan: {
     id_termin: number;
     nomor_termin: number;
     target_persentase: number;
-    nilai_tagihan: number;
+    nilai_tagihan?: number | null;
     tenggat_waktu: string | null;
     status_penagihan: TerminStatus;
   } | null;
@@ -214,8 +229,8 @@ export interface ProjectDetailResponse {
     total_termin: number;
     termin_cair: number;
     termin_belum_cair: number;
-    total_tagihan_cair: number;
-    sisa_tagihan: number;
+    total_tagihan_cair?: number;
+    sisa_tagihan?: number;
   };
 }
 
@@ -227,28 +242,39 @@ export interface CreateTerminItemPayload {
   tenggat_waktu: string;
 }
 
-export interface StoreProyekPayload {
+export interface StoreProyekPmPayload {
   kode_proyek?: string;
   nama_proyek: string;
   dinas_pemberi_kerja: string;
-  nilai_kontrak: number;
+  lokasi: string;
+  deskripsi?: string | null;
   tanggal_mulai: string;
   tanggal_selesai: string;
+}
+
+export type StoreProyekPayload = StoreProyekPmPayload;
+
+export interface UpdateProyekPayload {
+  nama_proyek?: string;
+  dinas_pemberi_kerja?: string;
+  lokasi?: string;
+  deskripsi?: string | null;
+  tanggal_mulai?: string;
+  tanggal_selesai?: string;
+  status_proyek?: 'Aktif' | 'Ditunda' | 'Selesai' | ProjectStatus;
+}
+
+export interface UpdateProjectFinancePayload {
+  nilai_kontrak: number;
   total_pagu: number;
-  admin_lapangan_ids?: number[];
   termin: CreateTerminItemPayload[];
 }
 
-export interface UpdateProyekPayload {
-  nama_proyek: string;
-  dinas_pemberi_kerja: string;
-  nilai_kontrak: number;
-  tanggal_mulai: string;
-  tanggal_selesai: string;
-  status_proyek: ProjectStatus;
-  total_pagu: number;
-  admin_lapangan_ids?: number[];
-  termin: CreateTerminItemPayload[];
+export interface PmCandidate {
+  id_pengguna: number;
+  nama: string;
+  email: string;
+  lokasi_tugas?: string | null;
 }
 
 export interface ProjectListFilters {
@@ -348,9 +374,15 @@ export interface ArchivePaginationMeta {
   total: number;
 }
 
+export interface ArchiveFolderStat {
+  count: number;
+  latest_tanggal: string | null;
+}
+
 export interface ArchivePaginatedResponse {
   items: ArsipDokumen[];
   meta: ArchivePaginationMeta;
+  folder_counts?: Record<string, ArchiveFolderStat>;
 }
 
 export interface CreateArchiveResponseData {
@@ -524,17 +556,21 @@ export type EarlyWarningStatus = 'Aman' | 'Waspada' | 'Kritis';
 
 export interface KendalaLapangan {
   id_kendala: number;
-  id_progres: number;
+  id_proyek?: number;
+  id_progres: number | null;
+  judul_kendala?: string;
   tanggal_kejadian: string;
   kategori_kendala: KategoriKendala;
   tingkat_keparahan: TingkatKeparahan;
   deskripsi_kendala: string;
   estimasi_hari_tertunda: number;
+  penanggung_jawab?: string | null;
   status_penanganan: StatusPenangananKendala;
   tanggal_resolved: string | null;
   catatan_penyelesaian: string | null;
   path_foto: string | null;
   foto_paths?: string[] | null;
+  proyek?: Pick<Proyek, 'id_proyek' | 'kode_proyek' | 'nama_proyek'>;
   created_at?: string;
   updated_at?: string;
 }
@@ -567,17 +603,20 @@ export interface EarlyWarningAnalysis {
   id_proyek: number;
   kode_proyek: string;
   nama_proyek: string;
+  lokasi?: string | null;
+  status_proyek?: ProjectStatus;
   tanggal_evaluasi: string;
   status: EarlyWarningStatus;
   termin_berjalan: {
     id_termin: number;
     nomor_termin: number;
     target_persentase: number;
-    nilai_tagihan: number;
+    nilai_tagihan?: number | null;
     tenggat_waktu: string;
     status_penagihan: TerminStatus;
     hari_ke_tenggat: number;
   } | null;
+  cuaca?: EarlyWarningCuaca;
   progres: {
     realisasi_terakhir: number;
     tanggal_lapor_terakhir: string | null;
@@ -589,16 +628,19 @@ export interface EarlyWarningAnalysis {
   prediksi: {
     hari_terlambat_progres: number;
     hari_terlambat_kendala: number;
+    hari_terlambat_cuaca?: number;
     estimasi_hari_terlambat: number;
-    estimasi_kerugian: number;
+    estimasi_kerugian?: number | null;
   };
   skor_kendala: number;
   kendala_aktif: Array<{
     id_kendala: number;
+    judul_kendala?: string;
     kategori_kendala: KategoriKendala;
     tingkat_keparahan: TingkatKeparahan;
     deskripsi_kendala: string;
     estimasi_hari_tertunda: number;
+    penanggung_jawab?: string | null;
     tanggal_kejadian: string | null;
     path_foto?: string | null;
     foto_paths?: string[];
@@ -611,7 +653,7 @@ export interface EarlyWarningAnalysis {
   };
   rekomendasi?: {
     teks: string;
-    sumber: 'rule' | 'llm' | string;
+    sumber: 'rule';
   };
 }
 
@@ -619,12 +661,18 @@ export interface EarlyWarningPortfolioItem {
   id_proyek: number;
   kode_proyek: string;
   nama_proyek: string;
+  status_proyek?: ProjectStatus;
   status: EarlyWarningStatus;
   termin_berjalan: EarlyWarningAnalysis['termin_berjalan'];
   realisasi_terakhir: number;
   deviasi_poin: number | null;
   estimasi_hari_terlambat: number;
   estimasi_kerugian: number;
+  cuaca?: {
+    tersedia: boolean;
+    hari_hujan_ringan: number;
+    hari_hujan_lebat: number;
+  };
 }
 
 export interface EarlyWarningPortfolio {
@@ -652,11 +700,13 @@ export interface StoreProgresResponseData {
 
 export interface StoreKendalaPayload {
   id_progres?: number;
+  judul_kendala: string;
   tanggal_kejadian?: string;
   kategori_kendala: KategoriKendala;
   tingkat_keparahan: TingkatKeparahan;
   deskripsi_kendala: string;
   estimasi_hari_tertunda: number;
+  penanggung_jawab?: string;
   foto?: File | null;
   fotos?: File[];
 }
@@ -737,10 +787,16 @@ export interface TerminChecklistResponse {
   peringatan: PeringatanBerkas | null;
 }
 
-export interface UploadDokumenTerminPayload {
-  jenis_dokumen: string;
-  file_dokumen: File;
-}
+export type UploadDokumenTerminPayload =
+  | {
+      jenis_dokumen: string;
+      file_dokumen: File;
+    }
+  | {
+      jenis_dokumen: 'foto_progres';
+      id_progres: number;
+      foto_path?: string;
+    };
 
 export interface VerifikasiDokumenPayload {
   status_verifikasi: boolean;

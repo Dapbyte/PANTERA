@@ -34,15 +34,28 @@ export const terminService = {
     idTermin: number,
     payload: UploadDokumenTerminPayload
   ): Promise<DokumenTerminMutationResponse> {
-    const formData = new FormData();
-    formData.append('jenis_dokumen', payload.jenis_dokumen);
-    formData.append('file_dokumen', payload.file_dokumen);
+    if ('file_dokumen' in payload) {
+      const formData = new FormData();
+      formData.append('jenis_dokumen', payload.jenis_dokumen);
+      formData.append('file_dokumen', payload.file_dokumen);
+
+      const response = await api.post<ApiResponse<DokumenTerminMutationResponse>>(
+        `/termin/${idTermin}/dokumen`,
+        formData,
+        {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        }
+      );
+
+      return response.data.data;
+    }
 
     const response = await api.post<ApiResponse<DokumenTerminMutationResponse>>(
       `/termin/${idTermin}/dokumen`,
-      formData,
       {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        jenis_dokumen: payload.jenis_dokumen,
+        id_progres: payload.id_progres,
+        foto_path: payload.foto_path,
       }
     );
 

@@ -1,11 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --color-pantera: #1877f2;
-  --color-pantera-dark: #0d5fc7;
-  --color-pantera-soft: #eaf3ff;
+  --color-pantera: #245EDF;
+  --color-pantera-dark: #1A48B3;
+  --color-pantera-soft: #EEF3FD;
   --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial,
     sans-serif;
+  --font-mono: "DM Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 @layer base {
@@ -79,29 +80,209 @@
   ::selection {
     background-color: color-mix(in srgb, var(--color-pantera) 22%, white);
   }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 transparent;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    * {
+      scrollbar-width: auto;
+    }
+
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      background-color: #94a3b8;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background-color: #64748b;
+    }
+
+    *::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  }
 }
 
 @layer utilities {
+  .text-gray-400,
+  .text-slate-400 {
+    color: #334155;
+  }
+
+  .text-gray-500,
+  .text-slate-500 {
+    color: #1e293b;
+  }
+
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: #94a3b8 transparent;
   }
 
-  .scrollbar-thin::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
+  @supports not (scrollbar-color: auto) {
+    .scrollbar-thin {
+      scrollbar-width: auto;
+    }
 
-  .scrollbar-thin::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
-    border-radius: 9999px;
-  }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
 
-  .scrollbar-thin::-webkit-scrollbar-track {
-    background: transparent;
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background-color: #94a3b8;
+      border-radius: 9999px;
+    }
+
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: transparent;
+    }
   }
 
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@layer components {
+  .pantera-card-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0 10px;
+    text-align: left;
+  }
+
+  .pantera-card-table thead th {
+    background: transparent;
+    border: none;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    padding-bottom: 8px;
+    padding-top: 6px;
+  }
+
+  .pantera-card-table tbody tr {
+    filter: drop-shadow(0 3px 10px rgba(15, 23, 42, 0.04));
+    transition: filter 150ms ease, transform 150ms ease;
+  }
+
+  .pantera-card-table tbody tr:hover {
+    filter: drop-shadow(0 8px 18px rgba(24, 119, 242, 0.08));
+  }
+
+  .pantera-card-table tbody td {
+    background-color: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .pantera-card-table tbody td:first-child {
+    border-left: 1px solid #f1f5f9;
+    border-top-left-radius: 16px;
+    border-bottom-left-radius: 16px;
+  }
+
+  .pantera-card-table tbody td:last-child {
+    border-right: 1px solid #f1f5f9;
+    border-top-right-radius: 16px;
+    border-bottom-right-radius: 16px;
+  }
+
+  .pantera-card-table tbody tr:hover td {
+    background-color: #f8fbff;
+    border-color: #dbeafe;
+  }
+
+  .pantera-folder-carousel-track {
+    display: flex;
+    gap: 1rem;
+    overflow-x: auto;
+    padding: 0.375rem 0.25rem 0.75rem;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 1.5rem;
+    overscroll-behavior-x: contain;
+    touch-action: manipulation;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pantera-folder-carousel-track {
+      scroll-behavior: smooth;
+    }
+  }
+
+  .pantera-folder-ink {
+    color: var(--folder-ink, #ffffff);
+  }
+
+  @supports (color: contrast-color(red)) {
+    .pantera-folder-ink {
+      color: contrast-color(var(--folder-bg, #245EDF));
+    }
+  }
+
+  .pantera-folder-flap {
+    transform-origin: bottom center;
+    transition: transform 220ms ease, height 220ms ease, box-shadow 220ms ease;
+  }
+
+  .pantera-folder-flap[data-opened="true"] {
+    box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 12px 24px rgba(15, 23, 42, 0.22) !important;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .pantera-folder-flap[data-opened="true"] {
+      transform: perspective(650px) rotateX(-15deg);
+    }
+  }
+}
+
+@property --folder-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --folder-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .pantera-folder-carousel-track {
+    --folder-fade-size: 2rem;
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to right, black, transparent) 0 0 / var(--folder-fade-start) 100% no-repeat no-clip,
+      linear-gradient(to right, transparent, black) 100% 0 / var(--folder-fade-end) 100% no-repeat no-clip;
+    animation: pantera-reveal-fade-start linear both, pantera-hide-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--folder-fade-size), calc(100% - var(--folder-fade-size)) 100%;
+  }
+
+  @keyframes pantera-reveal-fade-start {
+    to {
+      --folder-fade-start: var(--folder-fade-size);
+    }
+  }
+
+  @keyframes pantera-hide-fade-end {
+    from {
+      --folder-fade-end: var(--folder-fade-size);
+    }
   }
 }

@@ -52,11 +52,13 @@ class Termin extends Model
         ];
     }
 
+    /** @return BelongsTo<Proyek, $this> */
     public function proyek(): BelongsTo
     {
         return $this->belongsTo(Proyek::class, 'id_proyek', 'id_proyek');
     }
 
+    /** @return HasMany<DokumenTermin, $this> */
     public function dokumenTermin(): HasMany
     {
         return $this->hasMany(DokumenTermin::class, 'id_termin', 'id_termin');

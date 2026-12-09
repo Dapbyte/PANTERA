@@ -15,7 +15,7 @@ beforeEach(function () {
     Storage::fake('public');
     $this->proyek = ProyekUji::buat();
     $this->termin = $this->proyek->termin()->where('nomor_termin', 1)->first();
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 });
 
 afterEach(fn () => Carbon::setTestNow());
@@ -39,11 +39,11 @@ function verifikasi($test, int $idDokumen, bool $ok = true, ?string $catatan = n
 function lengkapiChecklist($test): void
 {
     $ids = [];
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     foreach (array_keys(config('pantera.dokumen_termin_wajib')) as $jenis) {
         $ids[] = unggah($test, $jenis)->assertStatus(201)->json('data.dokumen.id_dokumen');
     }
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     foreach ($ids as $id) {
         verifikasi($test, $id)->assertStatus(200);
     }
@@ -80,7 +80,7 @@ test('UC-10: status menjadi Siap serah saat 4 dokumen lengkap & terverifikasi Ke
         $ids[$j] = unggah($this, $j)->assertStatus(201)->json('data.dokumen.id_dokumen');
     }
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
 
     // 3 dari 4 terverifikasi => belum siap
     foreach (array_slice($ids, 0, 3, true) as $id) {
@@ -106,11 +106,11 @@ test('UC-10: status menjadi Siap serah saat 4 dokumen lengkap & terverifikasi Ke
 
 test('UC-10: mengunggah ulang jenis yang sama mengganti file dan mereset verifikasi', function () {
     $id = unggah($this, 'foto_progres')->json('data.dokumen.id_dokumen');
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     verifikasi($this, $id)->assertStatus(200);
     $pathLama = DokumenTermin::findOrFail($id)->path_file;
 
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     unggah($this, 'foto_progres')->assertStatus(201)
         ->assertJsonPath('data.dokumen.id_dokumen', $id)
         ->assertJsonPath('data.dokumen.status_verifikasi', false);
@@ -160,11 +160,11 @@ test('UC-10: dokumen terkunci setelah termin diajukan ke dinas', function () {
     lengkapiChecklist($this);
     $this->termin->update(['status_penagihan' => Termin::STATUS_DIAJUKAN]);
 
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     unggah($this, 'laporan_mingguan')->assertStatus(422)
         ->assertJsonValidationErrors('status_penagihan', 'errors');
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     verifikasi($this, DokumenTermin::first()->id_dokumen, false, 'x')->assertStatus(422);
 });
 
@@ -196,7 +196,7 @@ test('RBAC & 404: Admin Lapangan unggah dokumen, Keuangan verifikasi dokumen, Di
     $this->getJson("/api/termin/{$this->termin->id_termin}/checklist")->assertStatus(200);
 
     // Keuangan memverifikasi dokumen tetapi tidak mengunggah
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     unggah($this, 'berita_acara')->assertStatus(403);
     verifikasi($this, $idDok)->assertStatus(200);
     $this->getJson("/api/termin/{$this->termin->id_termin}/checklist")->assertStatus(200);

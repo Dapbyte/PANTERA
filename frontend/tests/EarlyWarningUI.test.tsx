@@ -4,6 +4,7 @@ import {
   EarlyWarningStatusBadge,
   EarlyWarningStatusBanner,
 } from '../src/components/common/EarlyWarningVisuals';
+import { WeatherForecastWidget } from '../src/components/admin/WeatherForecastWidget';
 import type { EarlyWarningAnalysis, EarlyWarningStatus } from '../src/types/api';
 
 function makeAnalysis(status: EarlyWarningStatus): EarlyWarningAnalysis {
@@ -62,7 +63,7 @@ describe('EarlyWarningVisuals', () => {
 
     expect(screen.getAllByText(/Aman/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Proyek Berjalan Sesuai Kurva S/i)).toBeInTheDocument();
-    expect(container.querySelector('.bg-emerald-50\\/90')).not.toBeNull();
+    expect(container.querySelector('.border-l-emerald-600')).not.toBeNull();
   });
 
   it('renders amber theme when status is Waspada', () => {
@@ -70,8 +71,8 @@ describe('EarlyWarningVisuals', () => {
       <EarlyWarningStatusBanner analysis={makeAnalysis('Waspada')} />
     );
 
-    expect(screen.getByText(/Waspada — Terdeteksi Potensi Keterlambatan/i)).toBeInTheDocument();
-    expect(container.querySelector('.bg-amber-50\\/90')).not.toBeNull();
+    expect(screen.getByText(/Potensi Keterlambatan Terdeteksi/i)).toBeInTheDocument();
+    expect(container.querySelector('.border-l-amber-500')).not.toBeNull();
   });
 
   it('renders rose/red theme when status is Kritis', () => {
@@ -79,7 +80,43 @@ describe('EarlyWarningVisuals', () => {
       <EarlyWarningStatusBanner analysis={makeAnalysis('Kritis')} />
     );
 
-    expect(screen.getByText(/Kritis — Risiko Tinggi Penundaan Termin/i)).toBeInTheDocument();
-    expect(container.querySelector('.bg-rose-50\\/90')).not.toBeNull();
+    expect(screen.getByText(/Risiko Tinggi Penundaan Termin/i)).toBeInTheDocument();
+    expect(container.querySelector('.border-l-\\[\\#B91C1C\\]')).not.toBeNull();
+  });
+
+  it('hides financial dampak kas for PM view and renders non-clickable backend weather card', () => {
+    const pmAnalysis = makeAnalysis('Waspada');
+    delete pmAnalysis.prediksi.estimasi_kerugian;
+
+    render(
+      <>
+        <EarlyWarningStatusBanner analysis={pmAnalysis} />
+        <WeatherForecastWidget
+          lokasi="Surabaya"
+          cuaca={{
+            tersedia: true,
+            hari_hujan_ringan: 1,
+            hari_hujan_lebat: 1,
+            estimasi_hari_tertunda: 1,
+            harian: [
+              {
+                tanggal: '2026-12-03',
+                kode_cuaca: 81,
+                suhu_maks: 29,
+                kelembapan: 88,
+                presipitasi_mm: 24.5,
+              },
+            ],
+          }}
+        />
+      </>
+    );
+
+    expect(screen.queryByText(/Estimasi Dampak Kas/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Surabaya/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Hujan Lebat/i).length).toBeGreaterThan(0);
+    const slider = screen.getByTestId('weather-cards-slider');
+    expect(slider.querySelector('.pointer-events-none')).not.toBeNull();
+    expect(slider.querySelectorAll('button, a').length).toBe(0);
   });
 });

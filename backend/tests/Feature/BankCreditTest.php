@@ -15,7 +15,7 @@ beforeEach(function () {
 afterEach(fn () => Carbon::setTestNow());
 
 test('UC-05: Sekretaris/Keuangan dapat mencatat dan memperbarui koordinasi kredit bank', function () {
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
 
     $created = $this->postJson('/api/bank-credits', [
         'id_proyek' => $this->proyek->id_proyek,
@@ -51,14 +51,14 @@ test('UC-05: Sekretaris/Keuangan dapat mencatat dan memperbarui koordinasi kredi
 });
 
 test('UC-05: Direktur dan Sekretaris dapat mengunduh ringkasan laporan performa proyek untuk bank', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $this->postJson("/api/projects/{$this->proyek->id_proyek}/progress", [
         'persentase_realisasi' => 22,
         'deskripsi_pekerjaan' => 'Pekerjaan pondasi selesai sebagian',
         'tanggal_lapor' => '2026-03-19',
     ])->assertStatus(201);
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->postJson('/api/bank-credits', [
         'id_proyek' => $this->proyek->id_proyek,
         'nama_bank' => 'Bank BCA',
@@ -78,8 +78,8 @@ test('UC-05: Direktur dan Sekretaris dapat mengunduh ringkasan laporan performa 
     $this->getJson("/api/projects/{$this->proyek->id_proyek}/performance-report")->assertStatus(200);
 });
 
-test('RBAC & validasi: AdminLapangan ditolak mengakses endpoint koordinasi bank', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+test('RBAC & validasi: ProjectManager ditolak mengakses endpoint koordinasi bank', function () {
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $this->getJson('/api/bank-credits')->assertStatus(403);
     $this->postJson('/api/bank-credits', [])->assertStatus(403);
@@ -93,7 +93,7 @@ test('RBAC & validasi: AdminLapangan ditolak mengakses endpoint koordinasi bank'
         'tenor_bulan' => 6,
     ])->assertStatus(403);
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->getJson('/api/projects/99999/performance-report')->assertStatus(404);
     $this->patchJson('/api/bank-credits/99999', ['status_koordinasi' => 'Disetujui'])->assertStatus(404);
 });

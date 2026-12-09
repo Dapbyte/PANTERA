@@ -69,14 +69,14 @@ export const MultiPhotoPicker: React.FC<MultiPhotoPickerProps> = ({
       <div className="flex items-center justify-between">
         <label className="block font-semibold text-gray-700 text-xs">{label}</label>
         {files.length > 0 && (
-          <span className="text-[11px] font-semibold text-[#1877F2]">
+          <span className="text-[11px] font-semibold text-[#245EDF]">
             {files.length} / {maxFiles} foto terpilih
           </span>
         )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-2.5 py-2.5 text-[11px] font-semibold text-[#1877F2] transition hover:bg-blue-100">
+        <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-2.5 py-2.5 text-[11px] font-semibold text-[#245EDF] transition hover:bg-blue-100">
           <Camera className="h-3.5 w-3.5 shrink-0" />
           <span>Ambil Foto</span>
           <input
@@ -92,7 +92,7 @@ export const MultiPhotoPicker: React.FC<MultiPhotoPickerProps> = ({
         </label>
 
         <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-slate-50 px-2.5 py-2.5 text-[11px] font-semibold text-gray-700 transition hover:bg-gray-100">
-          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#1877F2]" />
+          <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
           <span>Pilih Galeri</span>
           <input
             type="file"
@@ -222,6 +222,152 @@ export const PhotoThumbnailGrid: React.FC<PhotoThumbnailGridProps> = ({ paths, a
           );
         })}
       </div>
+
+      {zoomSrc && (
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setZoomSrc(null)}
+        >
+          <div
+            className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-2xl bg-white p-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between px-1">
+              <span className="text-xs font-semibold text-gray-800">{altPrefix}</span>
+              <button
+                type="button"
+                aria-label="Tutup foto"
+                onClick={() => setZoomSrc(null)}
+                className="rounded-full bg-slate-100 p-1.5 text-gray-600 hover:bg-rose-50 hover:text-rose-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={zoomSrc}
+              alt={altPrefix}
+              className="max-h-[78vh] w-auto rounded-xl object-contain"
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+interface FeedPhotoCollageProps {
+  paths: string[];
+  altPrefix: string;
+}
+
+/**
+ * Tampilan media ala feed Facebook yang adaptif untuk foto portrait, landscape, maupun multi-foto.
+ */
+export const FeedPhotoCollage: React.FC<FeedPhotoCollageProps> = ({ paths, altPrefix }) => {
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null);
+
+  const items = paths
+    .map((path, idx) => ({
+      key: `${path}-${idx}`,
+      href: archiveService.getDigitalFileUrl(path),
+      idx,
+    }))
+    .filter((entry): entry is { key: string; href: string; idx: number } => Boolean(entry.href));
+
+  if (items.length === 0) return null;
+
+  const visibleItems = items.slice(0, 4);
+  const extraCount = items.length - 4;
+
+  return (
+    <>
+      {items.length === 1 ? (
+        <button
+          type="button"
+          onClick={() => setZoomSrc(items[0].href)}
+          aria-label={`Lihat ${altPrefix} #1`}
+          className="group relative block w-full overflow-hidden bg-slate-950"
+        >
+          <img
+            src={items[0].href}
+            alt={`${altPrefix} #1`}
+            className="mx-auto max-h-[320px] w-full object-contain transition duration-200 group-hover:scale-[1.01] sm:max-h-[460px]"
+          />
+        </button>
+      ) : items.length === 2 ? (
+        <div className="grid grid-cols-2 gap-1 bg-slate-100">
+          {visibleItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setZoomSrc(item.href)}
+              aria-label={`Lihat ${altPrefix} #${item.idx + 1}`}
+              className="group relative h-64 w-full overflow-hidden bg-slate-200/70"
+            >
+              <img
+                src={item.href}
+                alt={`${altPrefix} #${item.idx + 1}`}
+                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+              />
+            </button>
+          ))}
+        </div>
+      ) : items.length === 3 ? (
+        <div className="grid grid-cols-2 gap-1 bg-slate-100">
+          <button
+            type="button"
+            onClick={() => setZoomSrc(visibleItems[0].href)}
+            aria-label={`Lihat ${altPrefix} #1`}
+            className="group relative row-span-2 h-80 w-full overflow-hidden bg-slate-200/70"
+          >
+            <img
+              src={visibleItems[0].href}
+              alt={`${altPrefix} #1`}
+              className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+            />
+          </button>
+          {visibleItems.slice(1).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setZoomSrc(item.href)}
+              aria-label={`Lihat ${altPrefix} #${item.idx + 1}`}
+              className="group relative h-[158px] w-full overflow-hidden bg-slate-200/70"
+            >
+              <img
+                src={item.href}
+                alt={`${altPrefix} #${item.idx + 1}`}
+                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+              />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-1 bg-slate-100">
+          {visibleItems.map((item, idx) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setZoomSrc(item.href)}
+              aria-label={`Lihat ${altPrefix} #${item.idx + 1}`}
+              className="group relative h-48 w-full overflow-hidden bg-slate-200/70"
+            >
+              <img
+                src={item.href}
+                alt={`${altPrefix} #${item.idx + 1}`}
+                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+              />
+              {idx === 3 && extraCount > 0 && (
+                <div className="absolute inset-0 flex items-center justify-center bg-slate-900/55 text-xl font-bold text-white">
+                  +{extraCount}
+                </div>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
 
       {zoomSrc && (
         <div

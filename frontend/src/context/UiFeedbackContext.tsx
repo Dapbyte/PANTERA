@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { DESKTOP_SPRING, useIsDesktop } from '../lib/motionPresets';
 import {
   AlertCircle,
   AlertTriangle,
@@ -19,6 +21,7 @@ interface ActiveToast extends ToastOptions {
 }
 
 export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isDesktop = useIsDesktop();
   const [confirmState, setConfirmState] = useState<{
     options: ConfirmOptions;
     resolve: (val: boolean) => void;
@@ -112,65 +115,76 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       {children}
 
       {/* Custom Confirmation Modal (GLB-10 & GLB-11) */}
-      {confirmState && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => closeConfirm(false)}
-        >
-          <div
-            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl space-y-4"
-            onClick={(e) => e.stopPropagation()}
+      <AnimatePresence>
+        {confirmState && (
+          <motion.div
+            key="confirm-backdrop"
+            initial={isDesktop ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            exit={isDesktop ? { opacity: 0 } : undefined}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => closeConfirm(false)}
           >
+            <motion.div
+              initial={isDesktop ? { opacity: 0, scale: 0.94, y: 12 } : false}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.95, y: 8 } : undefined}
+              transition={DESKTOP_SPRING}
+              className="w-full max-w-lg space-y-5 rounded-3xl bg-white p-6 shadow-2xl sm:p-8"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3.5">
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
                     confirmState.options.variant === 'danger'
-                      ? 'bg-rose-50 text-rose-600'
-                      : 'bg-blue-50 text-[#1877F2]'
+                      ? 'bg-rose-50 text-[#B91C1C]'
+                      : 'bg-blue-50 text-[#245EDF]'
                   }`}
                 >
-                  <AlertTriangle className="h-5 w-5" />
+                  <AlertTriangle className="h-6 w-6" />
                 </div>
-                <h3 className="text-base font-bold text-gray-900">{confirmState.options.title}</h3>
+                <h3 className="text-lg font-bold text-gray-900">{confirmState.options.title}</h3>
               </div>
               <button
                 type="button"
                 aria-label="Tutup dialog"
                 onClick={() => closeConfirm(false)}
-                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="rounded-full p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="text-xs leading-relaxed text-gray-600">{confirmState.options.message}</p>
+            <p className="text-sm leading-relaxed text-gray-600">{confirmState.options.message}</p>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => closeConfirm(false)}
-                className="rounded-full border border-gray-200 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100"
+                className="min-h-[44px] rounded-full border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-100"
               >
                 {confirmState.options.cancelLabel ?? 'Batal'}
               </button>
               <button
                 type="button"
                 onClick={() => closeConfirm(true)}
-                className={`rounded-full px-5 py-2 text-xs font-semibold text-white shadow-sm ${
+                className={`min-h-[44px] rounded-full px-6 py-2.5 text-sm font-semibold text-white shadow-sm ${
                   confirmState.options.variant === 'danger'
-                    ? 'bg-rose-600 hover:bg-rose-700'
-                    : 'bg-[#1877F2] hover:bg-blue-600'
+                    ? 'bg-[#B91C1C] hover:bg-red-800'
+                    : 'bg-[#245EDF] hover:bg-blue-600'
                 }`}
               >
                 {confirmState.options.confirmLabel ?? 'Ya, Lanjutkan'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </motion.div>
+        </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Custom Prompt Modal (pengganti window.prompt) */}
       {promptState && (
@@ -183,17 +197,17 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           <form
             onSubmit={submitPrompt}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-xs"
+            className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-sm"
           >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900">{promptState.options.title}</h3>
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+              <h3 className="text-lg font-bold text-gray-900">{promptState.options.title}</h3>
               <button
                 type="button"
                 aria-label="Tutup"
                 onClick={cancelPrompt}
-                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="rounded-full p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
@@ -209,7 +223,7 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 }}
                 placeholder={promptState.options.placeholder ?? 'Tuliskan catatan...'}
                 className={`w-full rounded-xl border bg-slate-50 p-3 focus:outline-none ${
-                  promptError ? 'border-rose-400' : 'border-gray-200 focus:border-[#1877F2]'
+                  promptError ? 'border-rose-400' : 'border-gray-200 focus:border-[#245EDF]'
                 }`}
               />
               {promptError && <p className="mt-1 text-[11px] font-medium text-rose-600">{promptError}</p>}
@@ -225,7 +239,7 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               </button>
               <button
                 type="submit"
-                className="rounded-full bg-[#1877F2] px-5 py-2 font-semibold text-white hover:bg-blue-600"
+                className="rounded-full bg-[#245EDF] px-5 py-2 font-semibold text-white hover:bg-blue-600"
               >
                 {promptState.options.confirmLabel ?? 'Simpan'}
               </button>
@@ -270,7 +284,7 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               <button
                 type="button"
                 onClick={() => setPopupState(null)}
-                className="rounded-full bg-[#1877F2] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600"
+                className="rounded-full bg-[#245EDF] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-600"
               >
                 Tutup Sekarang
               </button>
@@ -298,7 +312,7 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
               ) : t.type === 'success' ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
               ) : (
-                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#1877F2]" />
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#245EDF]" />
               )}
               <span className="flex-1 font-medium">{t.message}</span>
               <button

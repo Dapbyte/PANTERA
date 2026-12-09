@@ -1,7 +1,10 @@
-import type { ReactNode } from 'react';
+
+import { useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
 import { PanteraLogo } from '../common/PanteraLogo';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
+import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, MOBILE_BAR_SPRING } from '../../lib/motionPresets';
 import type { NotificationModule, User, UserRole } from '../../types/api';
 import {
   Home,
@@ -12,6 +15,7 @@ import {
   LogOut,
   FolderKanban,
   Users,
+  PanelLeftClose,
 } from 'lucide-react';
 
 export type ActiveTab =
@@ -32,9 +36,10 @@ interface AppLayoutProps {
 }
 
 const roleTitleMap: Record<UserRole, string> = {
+  Administrator: 'Administrator',
   Direktur: 'Direktur',
-  SekretarisKeuangan: 'Sekretaris & Keuangan',
-  AdminLapangan: 'Admin Lapangan',
+  Keuangan: 'Keuangan',
+  ProjectManager: 'Project Manager',
 };
 
 function getInitials(nama: string): string {
@@ -51,10 +56,31 @@ export const AppLayout = ({
   onLogout,
   children,
 }: AppLayoutProps) => {
+  const SIDEBAR_STORAGE_KEY = 'pantera_sidebar_collapsed';
+  // Mengatur kondisi sidebar desktop & mengingatnya saat pindah halaman
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const setSidebarCollapsedState = (open: boolean) => {
+    setSidebarOpen(open);
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, open ? '0' : '1');
+    } catch {
+      // Abaikan jika storage tidak tersedia
+    }
+  };
+
   const role = user.peran;
-  const isAdminLapangan = role === 'AdminLapangan';
+  const isProjectManager = role === 'ProjectManager';
   const roleTitle = roleTitleMap[role] ?? role;
   const initials = getInitials(user.nama);
+  const [hoveredDesktopTab, setHoveredDesktopTab] = useState<ActiveTab | null>(null);
   const { badges } = useRealtimeSync();
   const { confirm } = useUiFeedback();
 
@@ -72,41 +98,41 @@ export const AppLayout = ({
   };
 
   const menuItems: { tab: ActiveTab; label: string; icon: typeof Home; show: boolean }[] = [
-    { tab: 'beranda', label: 'Beranda', icon: Home, show: true },
-    { tab: 'proyek', label: 'Proyek & RAB', icon: FolderKanban, show: role === 'Direktur' },
+    { tab: 'beranda', label: 'Beranda', icon: Home, show: role !== 'Administrator' },
+    { tab: 'proyek', label: 'Pemantauan Proyek', icon: FolderKanban, show: role === 'Direktur' },
     {
       tab: 'termin',
-      label: 'Pemantauan Proyek',
+      label: 'Keuangan & Termin',
       icon: ClipboardList,
-      show: role === 'SekretarisKeuangan',
+      show: role === 'Keuangan',
     },
-    { tab: 'kendala', label: 'Kendala Proyek', icon: AlertTriangle, show: isAdminLapangan },
-    { tab: 'arsip', label: 'Arsip', icon: Archive, show: true },
+    { tab: 'kendala', label: 'Kendala Proyek', icon: AlertTriangle, show: isProjectManager },
+    { tab: 'arsip', label: 'Arsip Keuangan', icon: Archive, show: role !== 'Administrator' },
     {
       tab: 'contact',
       label: 'Kredit & Dinas',
       icon: Landmark,
-      show: role === 'SekretarisKeuangan',
+      show: role === 'Keuangan',
     },
-    { tab: 'users', label: 'Pengguna', icon: Users, show: role === 'Direktur' },
+    { tab: 'users', label: 'Kelola Akun', icon: Users, show: role === 'Administrator' },
   ];
 
   const desktopMenu = menuItems.filter((item) => item.show);
-  const mobileMenu: { tab: ActiveTab; label: string; icon: typeof Home }[] = [
-    { tab: 'beranda', label: 'Beranda', icon: Home },
-    ...(role === 'Direktur'
-      ? [
-          { tab: 'proyek' as ActiveTab, label: 'Proyek', icon: FolderKanban },
-          { tab: 'users' as ActiveTab, label: 'Pengguna', icon: Users },
-        ]
-      : role === 'SekretarisKeuangan'
-        ? [{ tab: 'termin' as ActiveTab, label: 'Proyek', icon: ClipboardList }]
-        : [{ tab: 'kendala' as ActiveTab, label: 'Kendala', icon: AlertTriangle }]),
-    { tab: 'arsip', label: 'Arsip', icon: Archive },
-    ...(role === 'SekretarisKeuangan'
-      ? [{ tab: 'contact' as ActiveTab, label: 'Bank', icon: Landmark }]
-      : []),
-  ];
+  const mobileMenu: { tab: ActiveTab; label: string; icon: typeof Home }[] =
+    role === 'Administrator'
+      ? [{ tab: 'users', label: 'Akun', icon: Users }]
+      : [
+          { tab: 'beranda', label: 'Beranda', icon: Home },
+          ...(role === 'Direktur'
+            ? [{ tab: 'proyek' as ActiveTab, label: 'Proyek', icon: FolderKanban }]
+            : role === 'Keuangan'
+              ? [{ tab: 'termin' as ActiveTab, label: 'Keuangan', icon: ClipboardList }]
+              : [{ tab: 'kendala' as ActiveTab, label: 'Kendala', icon: AlertTriangle }]),
+          { tab: 'arsip', label: 'Arsip', icon: Archive },
+          ...(role === 'Keuangan'
+            ? [{ tab: 'contact' as ActiveTab, label: 'Bank', icon: Landmark }]
+            : []),
+        ];
 
   const hasBadge = (tab: ActiveTab) =>
     tab !== currentTab && Boolean(badges[tab as NotificationModule]);
@@ -114,7 +140,7 @@ export const AppLayout = ({
   return (
     <div className="flex min-h-screen flex-col bg-[#F8FAFC] font-sans text-gray-800 md:flex-row">
       {/* ============================= Mobile Header ============================= */}
-      <header className="sticky top-0 z-40 bg-[#1877F2] text-white shadow-md md:hidden">
+      <header className="sticky top-0 z-40 bg-[#245EDF] text-white shadow-md md:hidden">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <PanteraLogo variant="light" showText className="h-7 w-7" />
 
@@ -123,7 +149,7 @@ export const AppLayout = ({
               <div className="truncate text-xs font-semibold">{user.nama}</div>
               <div className="truncate text-[10px] text-white/75">{roleTitle}</div>
             </div>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#1877F2] shadow ring-2 ring-white/30">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#245EDF] shadow ring-2 ring-white/30">
               {initials}
             </div>
             <button
@@ -140,104 +166,233 @@ export const AppLayout = ({
       </header>
 
       {/* ============================== Desktop Sidebar ========================== */}
-      <aside className="hidden w-64 shrink-0 flex-col bg-[#1877F2] text-white shadow-xl md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto scrollbar-thin">
-        <div className="p-6 pb-2">
-          <div className="mb-7 flex items-center gap-2">
-            <PanteraLogo variant="light" showText className="h-8 w-8" />
+      <motion.aside
+        initial={false}
+        animate={{ width: sidebarOpen ? 256 : 80 }}
+        transition={DESKTOP_SPRING}
+        className="hidden shrink-0 flex-col overflow-x-hidden bg-[#245EDF] text-white shadow-xl md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto scrollbar-thin"
+      >
+        <div className={sidebarOpen ? 'p-6 pb-2' : 'px-3 py-6'}>
+          {/* Logo dan tombol buka/tutup */}
+          <div
+            className={`mb-7 flex items-center ${
+              sidebarOpen ? 'justify-between gap-2' : 'justify-center'
+            }`}
+          >
+            {sidebarOpen ? (
+              <>
+                <PanteraLogo variant="light" showText className="h-8 w-8" />
+                <button
+                  type="button"
+                  onClick={() => setSidebarCollapsedState(false)}
+                  title="Tutup sidebar"
+                  aria-label="Tutup sidebar"
+                  className="shrink-0 rounded-lg p-2 text-white/85 transition-colors hover:bg-white/20 hover:text-white"
+                >
+                  <PanelLeftClose className="h-5 w-5" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsedState(true)}
+                title="Buka sidebar"
+                aria-label="Buka sidebar"
+                className="flex h-11 w-11 items-center justify-center rounded-xl transition-colors hover:bg-white/20"
+              >
+                <PanteraLogo variant="light" showText={false} className="h-8 w-8" />
+              </button>
+            )}
           </div>
 
-          <div className="mb-7 flex items-center gap-3 pl-1">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-[#1877F2] shadow-sm ring-2 ring-white/30">
+          {/* Profil pengguna */}
+          <div
+            className={`mb-7 flex items-center ${
+              sidebarOpen ? 'gap-3 pl-1' : 'justify-center'
+            }`}
+          >
+            <div
+              title={sidebarOpen ? undefined : `${user.nama} - ${roleTitle}`}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-[#245EDF] shadow-sm ring-2 ring-white/30"
+            >
               {initials}
             </div>
-            <div className="min-w-0 overflow-hidden">
-              <div className="truncate text-sm font-semibold tracking-wide text-white">
-                {user.nama}
+
+            {sidebarOpen && (
+              <div className="min-w-0 overflow-hidden">
+                <div className="truncate text-sm font-semibold tracking-wide text-white">
+                  {user.nama}
+                </div>
+                <div className="truncate text-xs font-normal text-white/75">
+                  {roleTitle}
+                </div>
               </div>
-              <div className="truncate text-xs font-normal text-white/75">{roleTitle}</div>
-            </div>
+            )}
           </div>
 
-          <nav className="space-y-1.5 border-t border-white/15 pt-4">
+          {/* Menu navigasi */}
+          <nav
+            aria-label="Navigasi utama"
+            onMouseLeave={() => setHoveredDesktopTab(null)}
+            className="space-y-1.5 border-t border-white/15 pt-4"
+          >
             {desktopMenu.map((item) => {
               const Icon = item.icon;
               const active = currentTab === item.tab;
+              const isHovered = hoveredDesktopTab === item.tab;
               const showBadge = hasBadge(item.tab);
+
               return (
-                <button
+                <motion.button
                   key={item.tab}
                   type="button"
+                  whileHover={{ x: sidebarOpen ? 6 : 0 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={DESKTOP_BUTTON_SPRING}
+                  onMouseEnter={() => setHoveredDesktopTab(item.tab)}
                   onClick={() => onSelectTab(item.tab)}
-                  className={`flex w-full items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium ${
-                    active
-                      ? 'bg-white/20 font-semibold text-white shadow-inner'
-                      : 'text-white/85 hover:bg-white/12 hover:text-white'
+                  title={sidebarOpen ? undefined : item.label}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex w-full items-center rounded-xl py-2.5 text-sm font-medium transition-colors ${
+                    sidebarOpen ? 'justify-between px-4' : 'justify-center px-2'
+                  } ${
+                    active ? 'font-semibold text-white' : 'text-white/85 hover:text-white'
                   }`}
                 >
-                  <span className="flex items-center gap-3.5">
+                  {isHovered && !active && (
+                    <motion.span
+                      layoutId="desktop-sidebar-hover"
+                      transition={DESKTOP_BUTTON_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-xl bg-white/15"
+                    />
+                  )}
+                  {active && (
+                    <motion.span
+                      layoutId="desktop-sidebar-active"
+                      transition={DESKTOP_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-xl bg-white/22 shadow-inner"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 flex items-center ${
+                      sidebarOpen ? 'gap-3.5' : 'justify-center'
+                    }`}
+                  >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
+                    {sidebarOpen && <span className="truncate">{item.label}</span>}
                   </span>
+
                   {showBadge && (
                     <span
                       aria-label={`Pembaruan baru pada ${item.label}`}
-                      className="h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500 ring-2 ring-white shadow-sm"
+                      className={`relative z-10 h-2.5 w-2.5 shrink-0 rounded-full bg-rose-500 ring-2 ring-white shadow-sm ${
+                        sidebarOpen ? '' : 'absolute right-1.5 top-1.5'
+                      }`}
                     />
                   )}
-                </button>
+                </motion.button>
               );
             })}
           </nav>
         </div>
 
-        <div className="mt-auto border-t border-white/15 p-5">
-          <button
+        {/* Logout */}
+        <div className={`mt-auto border-t border-white/15 ${sidebarOpen ? 'p-5' : 'p-3'}`}>
+          <motion.button
             type="button"
+            whileHover={{ x: sidebarOpen ? 6 : 0 }}
+            whileTap={{ scale: 0.96 }}
+            transition={DESKTOP_BUTTON_SPRING}
             onClick={() => void handleRequestLogout()}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-white/85 hover:bg-white/15 hover:text-white"
+            title={sidebarOpen ? undefined : 'Keluar Sistem'}
+            aria-label="Keluar Sistem"
+            className={`flex w-full items-center rounded-xl py-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white ${
+              sidebarOpen ? 'gap-2.5 px-3.5' : 'justify-center px-2'
+            }`}
           >
-            <LogOut className="h-4 w-4" />
-            <span>Keluar Sistem</span>
-          </button>
+            <LogOut className="h-4 w-4 shrink-0" />
+            {sidebarOpen && <span>Keluar Sistem</span>}
+          </motion.button>
         </div>
-      </aside>
+      </motion.aside>
 
-      {/* =============================== Main Content ============================ */}
+      {/* Main Content */}
       <main className="min-w-0 flex-1 bg-[#F9FBFF] px-4 pb-24 pt-5 sm:px-8 sm:pt-6 md:px-10 md:pb-10 md:pt-8">
         <div className="mx-auto w-full max-w-7xl">{children}</div>
       </main>
 
-      {/* ============================ Mobile Bottom Nav ========================== */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 flex items-center justify-around border-t border-gray-200 bg-white/95 px-2 py-2 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur-md md:hidden">
-        {mobileMenu.map((item) => {
-          const Icon = item.icon;
-          const active = currentTab === item.tab;
-          const showBadge = hasBadge(item.tab);
-          return (
-            <button
-              key={item.tab}
-              type="button"
-              onClick={() => onSelectTab(item.tab)}
-              className={`relative flex flex-1 flex-col items-center gap-1 rounded-xl py-1.5 ${
-                active
-                  ? 'bg-blue-50 font-semibold text-[#1877F2]'
-                  : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'
-              }`}
+      {/* Mobile Bottom Nav — satu-satunya elemen beranimasi di mobile */}
+      {(() => {
+        const activeMobileIndex = Math.max(
+          0,
+          mobileMenu.findIndex((item) => item.tab === currentTab)
+        );
+        const itemCount = Math.max(1, mobileMenu.length);
+
+        return (
+          <nav
+            aria-label="Navigasi bawah mobile"
+            className="safe-bottom fixed inset-x-0 bottom-0 z-40 rounded-t-3xl border-t border-slate-200/80 bg-white pb-2 pt-2 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] md:hidden"
+          >
+            {/* Bola biru mengambang yang bergeser halus ke arah tab aktif */}
+            <motion.div
+              aria-hidden="true"
+              initial={false}
+              animate={{ x: `${activeMobileIndex * 100}%` }}
+              transition={MOBILE_BAR_SPRING}
+              style={{ width: `${100 / itemCount}%` }}
+              className="pointer-events-none absolute left-0 top-0 flex justify-center"
             >
-              <span className="relative">
-                <Icon className="h-5 w-5" />
-                {showBadge && (
-                  <span
-                    aria-label={`Pembaruan baru pada ${item.label}`}
-                    className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white"
-                  />
-                )}
-              </span>
-              <span className="text-[10px] leading-none">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+              <div className="-mt-3 h-10 w-10 rounded-full bg-[#245EDF] shadow-[0_6px_16px_rgba(36,94,223,0.38)]" />
+            </motion.div>
+
+            <div className="relative z-10 flex items-end">
+              {mobileMenu.map((item) => {
+                const Icon = item.icon;
+                const active = currentTab === item.tab;
+                const showBadge = hasBadge(item.tab);
+
+                return (
+                  <button
+                    key={item.tab}
+                    type="button"
+                    onClick={() => onSelectTab(item.tab)}
+                    aria-current={active ? 'page' : undefined}
+                    className="relative flex flex-1 flex-col items-center justify-end gap-1 py-1 focus:outline-none"
+                  >
+                    <motion.span
+                      initial={false}
+                      animate={active ? { y: -18, scale: 1.05 } : { y: 0, scale: 1 }}
+                      transition={MOBILE_BAR_SPRING}
+                      className={`relative z-20 flex h-7 w-7 items-center justify-center ${
+                        active ? 'text-white' : 'text-gray-500'
+                      }`}
+                    >
+                      <Icon className="h-5 w-5" />
+                      {showBadge && (
+                        <span
+                          aria-label={`Pembaruan baru pada ${item.label}`}
+                          className="absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white"
+                        />
+                      )}
+                    </motion.span>
+                    <span
+                      className={`text-[11px] leading-none transition-colors ${
+                        active ? 'font-bold text-[#245EDF]' : 'font-medium text-gray-500'
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        );
+      })()}
     </div>
   );
 };

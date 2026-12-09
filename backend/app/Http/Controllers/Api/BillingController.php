@@ -30,6 +30,10 @@ class BillingController extends Controller
             return $this->errorResponse('Termin tidak ditemukan.', 404);
         }
 
+        if (! $termin->proyek?->isFinanciallyReady()) {
+            return $this->errorResponse('Data keuangan proyek belum dilengkapi oleh Keuangan.', 422);
+        }
+
         return $this->successResponse(
             $this->billingService->ajukan($termin, $request->validated()),
             'Tagihan termin berhasil diajukan ke dinas.'

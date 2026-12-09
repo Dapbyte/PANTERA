@@ -99,7 +99,7 @@ class ArchiveService
                 : 'DIGITAL-ONLY';
 
             return [
-                'arsip' => $arsip->load(['lokasiArsipFisik', 'proyek', 'pencatat']),
+                'arsip' => $arsip->load(['lokasiArsipFisik', 'proyek:id_proyek,kode_proyek,nama_proyek,dinas_pemberi_kerja,status_proyek', 'pencatat']),
                 'label_stiker' => $labelStiker,
                 'koordinat_label' => $koordinatLabel,
             ];
@@ -111,7 +111,11 @@ class ArchiveService
      *
      * @param  array<string, mixed>  $filters
      * @param  list<int>|null  $allowedProjectIds
-     * @return array{items: array<int, mixed>, meta: array<string, mixed>}
+     * @return array{
+     *     items: array<int, mixed>,
+     *     meta: array<string, mixed>,
+     *     folder_counts: array<string, array{count: int, latest_tanggal: string|null}>
+     * }
      */
     public function searchArchives(array $filters, ?array $allowedProjectIds = null): array
     {
@@ -124,10 +128,35 @@ class ArchiveService
                     'per_page' => 10,
                     'total' => 0,
                 ],
+                'folder_counts' => [],
             ];
         }
 
-        $query = ArsipDokumen::with(['lokasiArsipFisik', 'proyek', 'pencatat']);
+        $folderCountsQuery = ArsipDokumen::query()
+            ->selectRaw('id_proyek, COUNT(*) as total, MAX(tanggal_arsip) as latest_tanggal')
+            ->groupBy('id_proyek');
+
+        if ($allowedProjectIds !== null) {
+            $folderCountsQuery->whereIn('id_proyek', $allowedProjectIds);
+        }
+
+        /** @var array<string, array{count: int, latest_tanggal: string|null}> $folderCounts */
+        $folderCounts = $folderCountsQuery
+            ->get()
+            ->mapWithKeys(function ($row): array {
+                $total = (int) $row->getAttribute('total');
+                $latest = $row->getAttribute('latest_tanggal');
+
+                return [
+                    (string) $row->id_proyek => [
+                        'count' => $total,
+                        'latest_tanggal' => is_string($latest) && $latest !== '' ? substr($latest, 0, 10) : null,
+                    ],
+                ];
+            })
+            ->all();
+
+        $query = ArsipDokumen::with(['lokasiArsipFisik', 'proyek:id_proyek,kode_proyek,nama_proyek,dinas_pemberi_kerja,status_proyek', 'pencatat']);
 
         if ($allowedProjectIds !== null) {
             $query->whereIn('id_proyek', $allowedProjectIds);
@@ -204,6 +233,7 @@ class ArchiveService
                     'per_page' => 'all',
                     'total' => $all->count(),
                 ],
+                'folder_counts' => $folderCounts,
             ];
         }
 
@@ -222,6 +252,7 @@ class ArchiveService
                 'per_page' => $paginator->perPage(),
                 'total' => $paginator->total(),
             ],
+            'folder_counts' => $folderCounts,
         ];
     }
 
@@ -232,7 +263,7 @@ class ArchiveService
     {
         return ArsipDokumen::with([
             'lokasiArsipFisik',
-            'proyek',
+            'proyek:id_proyek,kode_proyek,nama_proyek,dinas_pemberi_kerja,status_proyek',
             'pencatat',
             'requestMaterial',
         ])->find($idArsip);
@@ -300,7 +331,11 @@ class ArchiveService
                 }
             }
 
-            $arsip = $arsip->fresh(['lokasiArsipFisik', 'proyek', 'pencatat']);
+            $arsip = $arsip->fresh([
+                'lokasiArsipFisik',
+                'proyek:id_proyek,kode_proyek,nama_proyek,dinas_pemberi_kerja,status_proyek',
+                'pencatat',
+            ]);
             $lokasi = $arsip?->lokasiArsipFisik;
 
             return [

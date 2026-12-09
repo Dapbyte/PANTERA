@@ -2,12 +2,6 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
-use RuntimeException;
-use Throwable;
-
 class RekomendasiService
 {
     private const SARAN_KATEGORI = [
@@ -18,129 +12,96 @@ class RekomendasiService
         'Teknis' => 'Koordinasikan solusi teknis dengan konsultan pengawas agar pekerjaan dapat dilanjutkan.',
     ];
 
-    public function generate(array $payload): array
+    /**
+     * Menghasilkan rekomendasi mitigasi berbasis aturan cuaca, Kurva S, dan kendala (tanpa LLM).
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{teks: string, sumber: string}
+     */
+    public function generate(array $payload, bool $hideFinancials = false): array
     {
-        $driver = config('pantera.early_warning.driver');
-        $apiKey = config('pantera.llm.api_key');
+        return [
+            'teks' => $this->viaAturan($payload, $hideFinancials),
+            'sumber' => 'rule',
+        ];
+    }
 
-        if ($driver === 'llm' && filled($apiKey) && $payload['termin_berjalan'] !== null) {
-            try {
-                return ['teks' => $this->viaLlm($payload), 'sumber' => 'llm'];
-            } catch (Throwable $e) {
-                Log::warning('Rekomendasi LLM gagal, memakai aturan: '.$e->getMessage());
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function viaAturan(array $payload, bool $hideFinancials = false): string
+    {
+        $cuaca = $payload['cuaca'] ?? null;
+        $lebat = is_array($cuaca) ? (int) ($cuaca['hari_hujan_lebat'] ?? 0) : 0;
+        $ringan = is_array($cuaca) ? (int) ($cuaca['hari_hujan_ringan'] ?? 0) : 0;
+
+        if ($payload['termin_berjalan'] === null) {
+            if ($lebat >= 3 || ($lebat >= 1 && $payload['status'] !== EarlyWarningService::STATUS_AMAN)) {
+                return "Prakiraan 7 hari ke depan menunjukkan {$lebat} hari hujan lebat. Jadwalkan pekerjaan luar ruangan pada jendela cuaca cerah dan lindungi material lapangan.";
+            }
+
+            if ($payload['status'] === EarlyWarningService::STATUS_AMAN) {
+                return ($payload['status_proyek'] ?? '') === 'Menunggu Data Keuangan'
+                    ? 'Kondisi cuaca dan lapangan terpantau aman. Lanjutkan pencatatan progres sambil menunggu kelengkapan data keuangan.'
+                    : 'Seluruh termin telah dicairkan. Tidak ada risiko penagihan yang tersisa.';
             }
         }
 
-        return ['teks' => $this->viaAturan($payload), 'sumber' => 'rule'];
-    }
-
-    public function viaAturan(array $payload): string
-    {
-        if ($payload['termin_berjalan'] === null) {
-            return 'Seluruh termin telah dicairkan. Tidak ada risiko penagihan yang tersisa.';
-        }
-
         if ($payload['status'] === EarlyWarningService::STATUS_AMAN) {
-            return 'Progres sesuai target kurva S termin. Pertahankan ritme kerja dan lengkapi berkas termin sejak dini.';
+            return 'Progres dan prakiraan cuaca sesuai target kurva S. Pertahankan ritme kerja dan lengkapi berkas termin sejak dini.';
         }
 
         $bagian = [];
 
-        $hari = $payload['prediksi']['estimasi_hari_terlambat'];
+        $hari = (int) ($payload['prediksi']['estimasi_hari_terlambat'] ?? 0);
         if ($hari > 0) {
-            $kerugian = number_format($payload['prediksi']['estimasi_kerugian'], 0, ',', '.');
-            $bagian[] = "Penagihan termin diperkirakan mundur {$hari} hari dengan potensi kerugian Rp {$kerugian}.";
+            if ($hideFinancials) {
+                $bagian[] = "Pelaksanaan pekerjaan berisiko mundur sekitar {$hari} hari.";
+            } else {
+                $kerugian = number_format((float) ($payload['prediksi']['estimasi_kerugian'] ?? 0), 0, ',', '.');
+                $bagian[] = "Penagihan termin diperkirakan mundur {$hari} hari dengan potensi kerugian Rp {$kerugian}.";
+            }
         }
 
-        $bagian[] = $this->saranKendalaDominan($payload['kendala_aktif'])
-            ?? 'Percepat pekerjaan fisik agar target termin tercapai sebelum tenggat.';
+        if ($lebat > 0 || $ringan >= 2) {
+            $bagian[] = "Prakiraan cuaca mendeteksi {$lebat} hari hujan lebat dan {$ringan} hari hujan ringan; atur ulang pekerjaan terbuka serta pengamanan stok material.";
+        }
 
-        $bagian[] = $payload['status'] === EarlyWarningService::STATUS_KRITIS
-            ? 'Siapkan koordinasi tambahan modal kerja dengan bank dan percepat kelengkapan berkas termin.'
-            : 'Pantau arus kas dan siapkan dokumen termin lebih awal.';
+        $saranKendala = $this->saranKendalaDominan($payload['kendala_aktif'] ?? []);
+        if ($saranKendala !== null) {
+            $bagian[] = $saranKendala;
+        } elseif ($lebat === 0 && $ringan < 2) {
+            $bagian[] = 'Percepat pekerjaan fisik agar target termin tercapai sebelum tenggat.';
+        }
+
+        if (! $hideFinancials && $payload['termin_berjalan'] !== null) {
+            $bagian[] = $payload['status'] === EarlyWarningService::STATUS_KRITIS
+                ? 'Siapkan koordinasi tambahan modal kerja dengan bank dan percepat kelengkapan berkas termin.'
+                : 'Pantau arus kas dan siapkan dokumen termin lebih awal.';
+        }
 
         return implode(' ', $bagian);
     }
 
-    protected function viaLlm(array $payload): string
-    {
-        $dikirim = $this->payloadUntukLlm($payload);
-
-        return Cache::remember(
-            'ew:rekomendasi:'.md5(json_encode([config('pantera.llm.model'), $dikirim])),
-            (int) config('pantera.llm.cache_detik'),
-            function () use ($dikirim) {
-                $body = [
-                    'model' => config('pantera.llm.model'),
-                    'temperature' => 0.3,
-                    'max_completion_tokens' => (int) config('pantera.llm.max_completion_tokens'),
-                    'messages' => [
-                        [
-                            'role' => 'system',
-                            'content' => 'Anda adalah analis keuangan proyek konstruksi yang andal dan profesional. Berdasarkan data JSON, tuliskan rekomendasi '
-                                .'mitigasi keterlambatan termin dalam Bahasa Indonesia, maksimal 3 kalimat. '
-                                .'Jangan mengubah atau mengarang angka; gunakan angka dari data apa adanya.',
-                        ],
-                        ['role' => 'user', 'content' => json_encode($dikirim, JSON_UNESCAPED_UNICODE)],
-                    ],
-                ];
-
-                if (filled(config('pantera.llm.reasoning_effort'))) {
-                    $body['reasoning_effort'] = config('pantera.llm.reasoning_effort');
-                    $body['include_reasoning'] = false;
-                }
-
-                $response = Http::withToken((string) config('pantera.llm.api_key'))
-                    ->acceptJson()
-                    ->timeout((int) config('pantera.llm.timeout'))
-                    ->post(config('pantera.llm.endpoint'), $body)
-                    ->throw();
-                $teks = trim((string) $response->json('choices.0.message.content'));
-
-                if ($teks === '') {
-                    throw new RuntimeException('Respon LLM kosong.');
-                }
-
-                return $teks;
-
-            }
-        );
-    }
-
-    protected function payloadUntukLlm(array $payload): array
-    {
-        return [
-            'status' => $payload['status'],
-            'termin_berjalan' => [
-                'nomor_termin' => $payload['termin_berjalan']['nomor_termin'],
-                'target_persentase' => $payload['termin_berjalan']['target_persentase'],
-                'hari_ke_tenggat' => $payload['termin_berjalan']['hari_ke_tenggat'],
-            ],
-            'progres' => $payload['progres'],
-            'prediksi' => $payload['prediksi'],
-            'skor_kendala' => $payload['skor_kendala'],
-            'kendala_aktif' => array_map(fn ($k) => [
-                'kategori_kendala' => $k['kategori_kendala'],
-                'tingkat_keparahan' => $k['tingkat_keparahan'],
-                'estimasi_hari_tertunda' => $k['estimasi_hari_tertunda'],
-            ], $payload['kendala_aktif']),
-        ];
-    }
-
+    /**
+     * @param  array<int, array<string, mixed>>  $kendalaAktif
+     */
     protected function saranKendalaDominan(array $kendalaAktif): ?string
     {
-        if ($kendalaAktif === []) {
+        if (empty($kendalaAktif)) {
             return null;
         }
 
         $bobot = config('pantera.kendala.keparahan');
         $skorPerKategori = [];
+
         foreach ($kendalaAktif as $k) {
-            $skorPerKategori[$k['kategori_kendala']] =
-                ($skorPerKategori[$k['kategori_kendala']] ?? 0) + ($bobot[$k['tingkat_keparahan']] ?? 1);
+            $kat = (string) ($k['kategori_kendala'] ?? '');
+            $skorPerKategori[$kat] = ($skorPerKategori[$kat] ?? 0) + ($bobot[$k['tingkat_keparahan'] ?? ''] ?? 1);
         }
+
         arsort($skorPerKategori);
-        $dominan = array_key_first($skorPerKategori);
+        $dominan = (string) array_key_first($skorPerKategori);
 
         return self::SARAN_KATEGORI[$dominan] ?? null;
     }
