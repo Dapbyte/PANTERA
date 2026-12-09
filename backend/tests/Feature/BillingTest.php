@@ -24,14 +24,14 @@ afterEach(fn () => Carbon::setTestNow());
 function siapkanTerminSiapSerah($test): void
 {
     $ids = [];
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     foreach (array_keys(config('pantera.dokumen_termin_wajib')) as $jenis) {
         $ids[] = $test->postJson("/api/termin/{$test->idTermin}/dokumen", [
             'jenis_dokumen' => $jenis,
             'file_dokumen' => UploadedFile::fake()->create("{$jenis}.pdf", 50, 'application/pdf'),
         ])->assertStatus(201)->json('data.dokumen.id_dokumen');
     }
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     foreach ($ids as $id) {
         $test->patchJson("/api/termin/{$test->idTermin}/dokumen/{$id}/verifikasi", ['status_verifikasi' => true])->assertStatus(200);
     }
@@ -59,7 +59,7 @@ test('UC-06: alur lengkap Siap serah -> Diajukan ke Dinas -> SP2D cair', functio
 });
 
 test('UC-06: pengajuan ditolak 422 jika termin belum Siap serah', function () {
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
 
     $this->postJson("/api/termin/{$this->idTermin}/ajukan", ['nomor_surat_serah' => '027/DMP/III/2026'])
         ->assertStatus(422)->assertJsonValidationErrors('status_penagihan', 'errors');
@@ -86,12 +86,12 @@ test('UC-06 A1: dinas mengembalikan berkas, dokumen ditandai revisi, lalu diajuk
     expect($dok->status_verifikasi)->toBeFalse()->and($dok->catatan_revisi)->toBe('Gunakan format BA terbaru');
 
     // Admin mengunggah ulang; Keuangan memverifikasi => Siap serah lagi
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $this->postJson("/api/termin/{$this->idTermin}/dokumen", [
         'jenis_dokumen' => 'berita_acara',
         'file_dokumen' => UploadedFile::fake()->create('ba-baru.pdf', 50, 'application/pdf'),
     ])->assertStatus(201);
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->patchJson("/api/termin/{$this->idTermin}/dokumen/{$idDokumen}/verifikasi", ['status_verifikasi' => true])->assertStatus(200);
     expect($this->termin->refresh()->status_penagihan)->toBe(Termin::STATUS_SIAP_SERAH);
 
@@ -113,7 +113,7 @@ test('UC-06 A1: koreksi tanpa menandai dokumen mengembalikan status ke Siap sera
 });
 
 test('UC-06 A1: koreksi ditolak jika dokumen bukan milik termin atau termin belum diajukan', function () {
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->postJson("/api/termin/{$this->idTermin}/koreksi", ['catatan_koreksi_dinas' => 'x'])
         ->assertStatus(422)->assertJsonValidationErrors('status_penagihan', 'errors');
 
@@ -161,14 +161,14 @@ test('pengajuan ke dinas mengosongkan estimasi_kerugian termin tersebut', functi
 });
 
 test('RBAC: billing hanya untuk Sekretaris/Keuangan, 404 untuk termin tak dikenal', function () {
-    foreach (['AdminLapangan', 'Direktur'] as $peran) {
+    foreach (['ProjectManager', 'Direktur'] as $peran) {
         Sanctum::actingAs(ProyekUji::user($peran));
         $this->postJson("/api/termin/{$this->idTermin}/ajukan", ['nomor_surat_serah' => 'A'])->assertStatus(403);
         $this->postJson("/api/termin/{$this->idTermin}/koreksi", ['catatan_koreksi_dinas' => 'x'])->assertStatus(403);
         $this->postJson("/api/termin/{$this->idTermin}/sp2d", ['nomor_sp2d' => 'S', 'tanggal_cair' => '2026-03-20'])->assertStatus(403);
     }
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->postJson('/api/termin/9999/ajukan', ['nomor_surat_serah' => 'A'])->assertStatus(404);
     $this->postJson('/api/termin/9999/koreksi', ['catatan_koreksi_dinas' => 'x'])->assertStatus(404);
     $this->postJson('/api/termin/9999/sp2d', ['nomor_sp2d' => 'S', 'tanggal_cair' => '2026-03-20'])->assertStatus(404);
