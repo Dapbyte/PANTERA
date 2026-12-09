@@ -392,12 +392,12 @@ describe('User Testing Fixes Regression Suite', () => {
     const waspadaTab = screen.getByRole('tab', { name: 'Waspada' });
 
     expect(semuaTab).toHaveAttribute('aria-selected', 'true');
-    expect(semuaTab.className).toContain('border-[#1877F2]');
+    expect(semuaTab.className).toContain('border-[#245EDF]');
     expect(semuaTab.className).not.toContain('rounded-full');
 
     fireEvent.click(waspadaTab);
     expect(waspadaTab).toHaveAttribute('aria-selected', 'true');
-    expect(waspadaTab.className).toContain('border-[#1877F2]');
+    expect(waspadaTab.className).toContain('border-[#245EDF]');
     expect(semuaTab).toHaveAttribute('aria-selected', 'false');
   });
 
