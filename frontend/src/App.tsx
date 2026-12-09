@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { DESKTOP_VIEW_SPRING, useIsDesktop } from './lib/motionPresets';
 import { LoginPage } from './pages/LoginPage';
 import { authService, type NotificationModule, type User, type UserRole } from './services';
 import { AppLayout, type ActiveTab } from './components/layout/AppLayout';
@@ -139,6 +141,79 @@ function AuthenticatedShell({
 
   const role = user.peran;
 
+  const isDesktop = useIsDesktop();
+  const viewKey = `${role}-${currentTab}-${selectedProyekId ?? 'none'}-${selectedPengajuanId ?? 'none'}`;
+
+  const activeContent = (
+    <>
+      {/* VIEW: ROLE ADMINISTRATOR */}
+      {role === 'Administrator' && <AdministratorUsersPage currentUserId={user.id_pengguna} />}
+
+      {/* VIEW: ROLE DIREKTUR */}
+      {role === 'Direktur' &&
+        (selectedPengajuanId !== null ? (
+          <DirekturDetailPage
+            idRequest={selectedPengajuanId}
+            onBack={() => setSelectedPengajuanId(null)}
+            onDecisionSuccess={() => setSelectedPengajuanId(null)}
+          />
+        ) : currentTab === 'beranda' ? (
+          <DirekturBerandaPage
+            onSelectPengajuan={(id) => setSelectedPengajuanId(id)}
+            onGoToProyek={() => handleSelectTab('proyek')}
+          />
+        ) : currentTab === 'proyek' ? (
+          <DirekturProyekPage />
+        ) : (
+          <DirekturArsipPage />
+        ))}
+
+      {/* VIEW: ROLE KEUANGAN */}
+      {role === 'Keuangan' &&
+        (selectedPengajuanId !== null ? (
+          <SekretarisValidasiPage
+            idRequest={selectedPengajuanId}
+            onBack={() => setSelectedPengajuanId(null)}
+            onValidated={() => setSelectedPengajuanId(null)}
+          />
+        ) : currentTab === 'beranda' ? (
+          <SekretarisBerandaPage onSelectPengajuan={(id) => setSelectedPengajuanId(id)} />
+        ) : currentTab === 'arsip' ? (
+          <SekretarisArsipPage />
+        ) : currentTab === 'termin' ? (
+          selectedProyekId !== null ? (
+            <SekretarisTerminDetailPage
+              proyekId={selectedProyekId}
+              onBack={() => setSelectedProyekId(null)}
+              onOpenBankCoordination={() => handleSelectTab('contact')}
+            />
+          ) : (
+            <SekretarisTerminListPage onSelectProyek={(id) => setSelectedProyekId(id)} />
+          )
+        ) : (
+          <SekretarisContactPage />
+        ))}
+
+      {/* VIEW: ROLE PROJECT MANAGER */}
+      {role === 'ProjectManager' &&
+        (currentTab === 'beranda' ? (
+          selectedProyekId !== null ? (
+            <AdminProyekDetailPage
+              proyekId={selectedProyekId}
+              onBack={() => setSelectedProyekId(null)}
+              onGoToKendala={() => handleSelectTab('kendala')}
+            />
+          ) : (
+            <AdminBerandaPage onSelectProyek={(id) => setSelectedProyekId(id)} />
+          )
+        ) : currentTab === 'kendala' ? (
+          <AdminKendalaPage />
+        ) : (
+          <AdminArsipPage />
+        ))}
+    </>
+  );
+
   return (
     <>
       {user.must_change_password && (
@@ -155,71 +230,21 @@ function AuthenticatedShell({
         onSelectTab={handleSelectTab}
         onLogout={onLogout}
       >
-        {/* VIEW: ROLE ADMINISTRATOR */}
-        {role === 'Administrator' && <AdministratorUsersPage currentUserId={user.id_pengguna} />}
-
-        {/* VIEW: ROLE DIREKTUR */}
-        {role === 'Direktur' &&
-          (selectedPengajuanId !== null ? (
-            <DirekturDetailPage
-              idRequest={selectedPengajuanId}
-              onBack={() => setSelectedPengajuanId(null)}
-              onDecisionSuccess={() => setSelectedPengajuanId(null)}
-            />
-          ) : currentTab === 'beranda' ? (
-            <DirekturBerandaPage
-              onSelectPengajuan={(id) => setSelectedPengajuanId(id)}
-              onGoToProyek={() => handleSelectTab('proyek')}
-            />
-          ) : currentTab === 'proyek' ? (
-            <DirekturProyekPage />
-          ) : (
-            <DirekturArsipPage />
-          ))}
-
-        {/* VIEW: ROLE KEUANGAN */}
-        {role === 'Keuangan' &&
-          (selectedPengajuanId !== null ? (
-            <SekretarisValidasiPage
-              idRequest={selectedPengajuanId}
-              onBack={() => setSelectedPengajuanId(null)}
-              onValidated={() => setSelectedPengajuanId(null)}
-            />
-          ) : currentTab === 'beranda' ? (
-            <SekretarisBerandaPage onSelectPengajuan={(id) => setSelectedPengajuanId(id)} />
-          ) : currentTab === 'arsip' ? (
-            <SekretarisArsipPage />
-          ) : currentTab === 'termin' ? (
-            selectedProyekId !== null ? (
-              <SekretarisTerminDetailPage
-                proyekId={selectedProyekId}
-                onBack={() => setSelectedProyekId(null)}
-                onOpenBankCoordination={() => handleSelectTab('contact')}
-              />
-            ) : (
-              <SekretarisTerminListPage onSelectProyek={(id) => setSelectedProyekId(id)} />
-            )
-          ) : (
-            <SekretarisContactPage />
-          ))}
-
-        {/* VIEW: ROLE PROJECT MANAGER */}
-        {role === 'ProjectManager' &&
-          (currentTab === 'beranda' ? (
-            selectedProyekId !== null ? (
-              <AdminProyekDetailPage
-                proyekId={selectedProyekId}
-                onBack={() => setSelectedProyekId(null)}
-                onGoToKendala={() => handleSelectTab('kendala')}
-              />
-            ) : (
-              <AdminBerandaPage onSelectProyek={(id) => setSelectedProyekId(id)} />
-            )
-          ) : currentTab === 'kendala' ? (
-            <AdminKendalaPage />
-          ) : (
-            <AdminArsipPage />
-          ))}
+        {isDesktop ? (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={viewKey}
+              initial={{ opacity: 0, y: 18, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -12, scale: 0.99 }}
+              transition={DESKTOP_VIEW_SPRING}
+            >
+              {activeContent}
+            </motion.div>
+          </AnimatePresence>
+        ) : (
+          activeContent
+        )}
       </AppLayout>
     </>
   );
@@ -413,7 +438,7 @@ export default function App() {
   }
 
   return (
-    <>
+    <MotionConfig reducedMotion="never">
       {introOverlay}
       <RealtimeSyncProvider enabled={Boolean(user)}>
         <AuthenticatedShell
@@ -424,6 +449,6 @@ export default function App() {
           onLogout={handleLogout}
         />
       </RealtimeSyncProvider>
-    </>
+    </MotionConfig>
   );
 }
