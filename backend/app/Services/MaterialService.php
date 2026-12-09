@@ -243,6 +243,12 @@ class MaterialService
      */
     public function validateFinance(RequestMaterial $request, User $validator, array $data): RequestMaterial
     {
+        if (! $request->proyek?->isFinanciallyReady()) {
+            throw ValidationException::withMessages([
+                'id_proyek' => 'Data keuangan proyek belum dilengkapi oleh Keuangan.',
+            ]);
+        }
+
         if ($request->status_approval !== RequestMaterial::STATUS_DIAJUKAN) {
             throw ValidationException::withMessages([
                 'status_approval' => 'Pengajuan tidak berada pada tahap review Keuangan (status Diajukan).',
@@ -421,7 +427,7 @@ class MaterialService
     }
 
     /**
-     * Menghapus seluruh field harga saat data dikirim ke Admin Lapangan.
+     * Menghapus seluruh field harga saat data dikirim ke ProjectManager.
      *
      * @return array<string, mixed>
      */
@@ -429,14 +435,16 @@ class MaterialService
     {
         $data = $material->toArray();
 
-        if (! $user->isAdminLapangan()) {
+        if (! $user->isProjectManager()) {
             return $data;
         }
 
-        $data['total_estimasi'] = null;
-        $data['sisa_pagu_rab'] = null;
-        $data['skema_pembayaran'] = null;
-        $data['melebihi_rab'] = false;
+        unset(
+            $data['total_estimasi'],
+            $data['sisa_pagu_rab'],
+            $data['skema_pembayaran'],
+            $data['melebihi_rab']
+        );
 
         if (isset($data['proyek']) && is_array($data['proyek'])) {
             unset($data['proyek']['rab'], $data['proyek']['nilai_kontrak']);
@@ -445,7 +453,7 @@ class MaterialService
         if (isset($data['item_material']) && is_array($data['item_material'])) {
             $data['item_material'] = array_map(function ($item) {
                 if (is_array($item)) {
-                    $item['estimasi_harga'] = null;
+                    unset($item['estimasi_harga']);
                 }
 
                 return $item;
