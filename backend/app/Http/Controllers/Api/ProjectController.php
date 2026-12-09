@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProyekRequest;
+use App\Http\Requests\UpdateProjectFinanceRequest;
 use App\Http\Requests\UpdateProyekRequest;
+use App\Http\Resources\ProyekPmResource;
 use App\Models\Proyek;
 use App\Models\User;
 use App\Services\ProjectService;
@@ -21,7 +23,7 @@ class ProjectController extends Controller
     ) {}
 
     /**
-     * Katalog daftar proyek dengan filter pencarian, batasan akses Admin Lapangan, dan ringkasan operasional.
+     * Katalog daftar proyek; ProjectManager hanya melihat proyek miliknya tanpa field finansial.
      */
     public function index(Request $request): JsonResponse
     {
@@ -33,22 +35,21 @@ class ProjectController extends Controller
         $projects = $this->projectService->getProjectList(
             $keyword,
             $statusProyek,
-            $user->allowedProyekIds()
+            $user->allowedProyekIds(),
+            $user->isProjectManager()
         );
 
         return $this->successResponse($projects, 'Katalog daftar proyek berhasil dimuat.');
     }
 
     /**
-     * Detail lengkap proyek, RAB, termin, dan rekap progres.
+     * Detail lengkap proyek sesuai otorisasi peran.
      */
     public function show(Request $request, int $id_proyek): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
-        $exists = Proyek::where('id_proyek', $id_proyek)->exists();
-
-        if (! $exists) {
+        if (! Proyek::where('id_proyek', $id_proyek)->exists()) {
             return $this->errorResponse('Proyek tidak ditemukan.', 404);
         }
 
@@ -56,57 +57,147 @@ class ProjectController extends Controller
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
         }
 
-        $detail = $this->projectService->getProjectDetail($id_proyek, $user->isAdminLapangan());
+        $detail = $this->projectService->getProjectDetail($id_proyek, $user->isProjectManager());
 
         return $this->successResponse($detail, 'Detail proyek berhasil dimuat.');
     }
 
     /**
-     * Pembuatan proyek baru beserta RAB dan tahapan Termin (UC-12 & SD-08).
-     * Khusus peran Direktur.
+     * ProjectManager membuat proyek baru non-finansial (otomatis Menunggu Data Keuangan).
      */
     public function store(StoreProyekRequest $request): JsonResponse
     {
-        $pembuatId = (int) $request->user()->id_pengguna;
-
+        /** @var User $user */
+        $user = $request->user();
         $proyek = $this->projectService->createProject(
             $request->validated(),
-            $pembuatId
+            (int) $user->id_pengguna
         );
 
         return $this->successResponse(
-            $proyek,
-            'Proyek dan RAB berhasil dibuat.',
+            (new ProyekPmResource($proyek))->resolve(),
+            'Proyek berhasil dibuat dan menunggu pengisian data keuangan.',
             201
         );
     }
 
     /**
-     * Memperbarui proyek, RAB, jadwal termin, dan akses Admin Lapangan (DIR-03).
-     * Khusus peran Direktur.
+     * ProjectManager memperbarui data non-finansial proyek miliknya.
      */
     public function update(UpdateProyekRequest $request, int $id_proyek): JsonResponse
     {
         $proyek = Proyek::find($id_proyek);
-
         if (! $proyek) {
             return $this->errorResponse('Proyek tidak ditemukan.', 404);
         }
 
+        /** @var User $user */
+        $user = $request->user();
+        if (! $user->canAccessProyek($id_proyek)) {
+            return $this->errorResponse('Akses ditolak: Anda hanya dapat mengubah proyek yang Anda kelola.', 403);
+        }
+
         $updated = $this->projectService->updateProject($proyek, $request->validated());
 
-        return $this->successResponse($updated, 'Data proyek dan RAB berhasil diperbarui.');
+        return $this->successResponse(
+            (new ProyekPmResource($updated))->resolve(),
+            'Data proyek berhasil diperbarui.'
+        );
     }
 
     /**
-     * Menghapus proyek beserta data turunannya (DIR-03). Khusus peran Direktur.
+     * Keuangan mengisi atau memperbarui nilai kontrak, pagu RAB, dan jadwal termin.
      */
-    public function destroy(int $id_proyek): JsonResponse
+    public function updateFinance(UpdateProjectFinanceRequest $request, int $id_proyek): JsonResponse
     {
         $proyek = Proyek::find($id_proyek);
-
         if (! $proyek) {
             return $this->errorResponse('Proyek tidak ditemukan.', 404);
+        }
+
+        $updated = $this->projectService->updateProjectFinance(
+            $proyek,
+            $request->validated(),
+            $request->user()
+        );
+
+        return $this->successResponse($updated, 'Data keuangan proyek berhasil disimpan dan proyek aktif.');
+    }
+
+    /**
+     * Daftar Project Manager aktif sebagai kandidat Alih PM untuk Direktur.
+     */
+    public function pmCandidates(): JsonResponse
+    {
+        $pms = User::where('peran', 'ProjectManager')
+            ->where('status_aktif', true)
+            ->orderBy('nama')
+            ->get(['id_pengguna', 'nama', 'email', 'lokasi_tugas']);
+
+        return $this->successResponse($pms, 'Daftar Project Manager aktif berhasil dimuat.');
+    }
+
+    /**
+     * Direktur mengalihkan kepemilikan proyek ke Project Manager lain (Alih PM).
+     */
+    public function assignPm(Request $request, int $id_proyek): JsonResponse
+    {
+        $proyek = Proyek::find($id_proyek);
+        if (! $proyek) {
+            return $this->errorResponse('Proyek tidak ditemukan.', 404);
+        }
+
+        $validated = $request->validate([
+            'id_pm' => ['required', 'integer', 'exists:pengguna,id_pengguna'],
+        ], [
+            'id_pm.required' => 'Project Manager pengganti wajib dipilih.',
+            'id_pm.exists' => 'Akun Project Manager tidak ditemukan.',
+        ]);
+
+        $newPm = User::findOrFail((int) $validated['id_pm']);
+        $updated = $this->projectService->assignPm($proyek, $newPm);
+
+        return $this->successResponse($updated, 'Kepemilikan proyek berhasil dialihkan ke Project Manager baru.');
+    }
+
+    /**
+     * ProjectManager menandai proyek aktif menjadi Selesai.
+     */
+    public function markSelesai(Request $request, int $id_proyek): JsonResponse
+    {
+        $proyek = Proyek::find($id_proyek);
+        if (! $proyek) {
+            return $this->errorResponse('Proyek tidak ditemukan.', 404);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! $user->canAccessProyek($id_proyek)) {
+            return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
+        }
+
+        $updated = $this->projectService->markSelesai($proyek);
+
+        return $this->successResponse(
+            (new ProyekPmResource($updated))->resolve(),
+            'Proyek berhasil ditandai Selesai.'
+        );
+    }
+
+    /**
+     * ProjectManager menghapus proyek miliknya yang masih Menunggu Data Keuangan.
+     */
+    public function destroy(Request $request, int $id_proyek): JsonResponse
+    {
+        $proyek = Proyek::find($id_proyek);
+        if (! $proyek) {
+            return $this->errorResponse('Proyek tidak ditemukan.', 404);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! $user->canAccessProyek($id_proyek)) {
+            return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
         }
 
         $this->projectService->deleteProject($proyek);
