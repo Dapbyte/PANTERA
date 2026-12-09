@@ -18,7 +18,7 @@ beforeEach(function () {
 afterEach(fn () => Carbon::setTestNow());
 
 test('Alur Baru Lapangan: input volume + satuan tanpa harga, total_estimasi null & harga disembunyikan', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     // Meski pengirim mencoba mengirim estimasi_harga, backend mengabaikannya
     $response = $this->postJson('/api/material-requests', [
@@ -51,7 +51,7 @@ test('Alur Baru Lapangan: input volume + satuan tanpa harga, total_estimasi null
 });
 
 test('Keuangan mengisi vendor (tersedia/pengganti) dan harga satuan lalu meneruskan ke Direktur, harga tetap tersembunyi untuk Lapangan', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $created = $this->postJson('/api/material-requests', [
         'id_proyek' => $this->proyek->id_proyek,
@@ -67,7 +67,7 @@ test('Keuangan mengisi vendor (tersedia/pengganti) dan harga satuan lalu menerus
     $idItem1 = $created['item_material'][0]['id_item'];
     $idItem2 = $created['item_material'][1]['id_item'];
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
 
     // Item 2 vendor tidak tersedia -> wajib isi vendor_pengganti (jika kosong ditolak 422)
     $this->patchJson("/api/material-requests/{$idReq}/validate", [
@@ -99,7 +99,7 @@ test('Keuangan mengisi vendor (tersedia/pengganti) dan harga satuan lalu menerus
         ->assertJsonPath('data.item_material.1.vendor_pengganti', 'PT Baja Sejahtera');
 
     // Admin Lapangan TIDAK BOLEH melihat harga di list maupun detail
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $this->getJson("/api/material-requests/{$idReq}")
         ->assertOk()
         ->assertJsonPath('data.total_estimasi', null)
@@ -117,7 +117,7 @@ test('Keuangan mengisi vendor (tersedia/pengganti) dan harga satuan lalu menerus
 });
 
 test('Keuangan dapat menolak dengan alasan menjadi Perlu Revisi, tercatat di riwayat, lalu Lapangan mengajukan ulang', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $idReq = $this->postJson('/api/material-requests', [
         'id_proyek' => $this->proyek->id_proyek,
@@ -126,7 +126,7 @@ test('Keuangan dapat menolak dengan alasan menjadi Perlu Revisi, tercatat di riw
         'items' => [['nama_material' => 'Semen', 'volume' => 100, 'satuan' => 'sak']],
     ])->assertStatus(201)->json('data.id_request');
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
 
     $this->patchJson("/api/material-requests/{$idReq}/validate", [
         'keputusan' => 'Revisi',
@@ -140,7 +140,7 @@ test('Keuangan dapat menolak dengan alasan menjadi Perlu Revisi, tercatat di riw
         ->assertJsonPath('data.status_approval', 'Perlu Revisi')
         ->assertJsonPath('data.alasan_penolakan', 'Kurangi volume semen menjadi 50 sak.');
 
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $revised = $this->putJson("/api/material-requests/{$idReq}", [
         'sifat_pengajuan' => 'Rutin',
@@ -157,11 +157,11 @@ test('Keuangan dapat menolak dengan alasan menjadi Perlu Revisi, tercatat di riw
 });
 
 test('Direktur menyetujui pengajuan menjadi Selesai, memotong sisa pagu RAB, dan menerbitkan PO (termasuk saat melebihi RAB ditandai khusus)', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $arsip = ArsipDokumen::create([
         'id_proyek' => $this->proyek->id_proyek,
-        'id_pencatat' => ProyekUji::user('AdminLapangan')->id_pengguna,
+        'id_pencatat' => ProyekUji::user('ProjectManager')->id_pengguna,
         'nomor_surat' => 'FP-001',
         'jenis_transaksi' => 'Faktur Pengadaan',
         'pihak_penyedia' => 'PT Semen Nusantara',
@@ -182,7 +182,7 @@ test('Direktur menyetujui pengajuan menjadi Selesai, memotong sisa pagu RAB, dan
     $idItem = $created['item_material'][0]['id_item'];
 
     // Uji melebihi pagu (50 * 20.000.000 = 1.000.000.000 > 900.000.000) -> tetap bisa diteruskan dengan flag melebihi_rab = true (tanpa cek batas kas/approval)
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->patchJson("/api/material-requests/{$idReq}/validate", [
         'keputusan' => 'Setuju',
         'skema_pembayaran' => 'Kredit',
@@ -215,7 +215,7 @@ test('Direktur menyetujui pengajuan menjadi Selesai, memotong sisa pagu RAB, dan
 });
 
 test('Direktur menolak menjadi Perlu Revisi tidak memotong RAB dan tidak menerbitkan PO', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $created = $this->postJson('/api/material-requests', [
         'id_proyek' => $this->proyek->id_proyek,
@@ -226,7 +226,7 @@ test('Direktur menolak menjadi Perlu Revisi tidak memotong RAB dan tidak menerbi
     $idReq = $created['id_request'];
     $idItem = $created['item_material'][0]['id_item'];
 
-    Sanctum::actingAs(ProyekUji::user('SekretarisKeuangan'));
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->patchJson("/api/material-requests/{$idReq}/validate", [
         'keputusan' => 'Setuju',
         'skema_pembayaran' => 'Kas',
@@ -258,7 +258,7 @@ test('RBAC: otorisasi peran pada alur material ditegakkan', function () {
     Sanctum::actingAs(ProyekUji::user('Direktur'));
     $this->postJson('/api/material-requests', [])->assertStatus(403);
 
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
     $idReq = $this->postJson('/api/material-requests', [
         'id_proyek' => $this->proyek->id_proyek,
         'sifat_pengajuan' => 'Rutin',
