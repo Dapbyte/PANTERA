@@ -15,6 +15,7 @@ beforeEach(function () {
     $this->proyek = ProyekUji::buat();
     $this->urlKendala = "/api/projects/{$this->proyek->id_proyek}/kendala";
     $this->payload = [
+        'judul_kendala' => 'Sungai meluap di area Pilar P6',
         'kategori_kendala' => 'Cuaca',
         'tingkat_keparahan' => 'Berat',
         'deskripsi_kendala' => 'Hujan lebat, sungai meluap di area Pilar P6.',
@@ -26,7 +27,7 @@ afterEach(fn () => Carbon::setTestNow());
 
 function laporProgres($test, int $persen = 10): int
 {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     return $test->postJson("/api/projects/{$test->proyek->id_proyek}/progress", [
         'persentase_realisasi' => $persen,
@@ -63,20 +64,21 @@ test('UC-09: dapat menempelkan kendala ke id_progres tertentu milik proyek', fun
         ->assertJsonPath('data.kendala.id_progres', $pertama);
 });
 
-test('UC-09: kendala ditolak 422 jika proyek belum punya laporan progres', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+test('UC-09: kendala tetap dapat dilaporkan tanpa laporan progres (standalone id_progres nullable)', function () {
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $this->postJson($this->urlKendala, $this->payload)
-        ->assertStatus(422)
-        ->assertJsonValidationErrors('id_progres', 'errors');
-    expect(KendalaLapangan::count())->toBe(0);
+        ->assertStatus(201)
+        ->assertJsonPath('data.kendala.id_progres', null)
+        ->assertJsonPath('data.kendala.judul_kendala', 'Sungai meluap di area Pilar P6');
+    expect(KendalaLapangan::count())->toBe(1);
 });
 
 test('UC-09: id_progres milik proyek lain ditolak 422', function () {
     laporProgres($this, 5);
     $lain = ProyekUji::buat();
     $lain->progresFisik()->create([
-        'id_pelapor' => ProyekUji::user('AdminLapangan')->id_pengguna,
+        'id_pelapor' => ProyekUji::user('ProjectManager')->id_pengguna,
         'tanggal_lapor' => '2026-02-01',
         'persentase_realisasi' => 3,
         'deskripsi_pekerjaan' => 'Proyek lain',
@@ -136,7 +138,7 @@ test('daftar kendala dapat difilter status dan dibaca semua peran', function () 
     $this->postJson($this->urlKendala, array_merge($this->payload, ['kategori_kendala' => 'Material', 'tingkat_keparahan' => 'Ringan']))->assertStatus(201);
     $this->patchJson("/api/kendala/{$a}/resolve", ['catatan_penyelesaian' => 'Selesai'])->assertStatus(200);
 
-    foreach (['Direktur', 'SekretarisKeuangan', 'AdminLapangan'] as $peran) {
+    foreach (['Direktur', 'Keuangan', 'ProjectManager'] as $peran) {
         Sanctum::actingAs(ProyekUji::user($peran));
         $this->getJson($this->urlKendala)->assertStatus(200)->assertJsonCount(2, 'data');
         $this->getJson($this->urlKendala.'?status=Aktif')->assertStatus(200)
@@ -150,7 +152,7 @@ test('RBAC: hanya admin lapangan yang boleh melapor dan me-resolve kendala', fun
     laporProgres($this, 15);
     $id = $this->postJson($this->urlKendala, $this->payload)->json('data.kendala.id_kendala');
 
-    foreach (['Direktur', 'SekretarisKeuangan'] as $peran) {
+    foreach (['Direktur', 'Keuangan'] as $peran) {
         Sanctum::actingAs(ProyekUji::user($peran));
         $this->postJson($this->urlKendala, $this->payload)->assertStatus(403);
         $this->patchJson("/api/kendala/{$id}/resolve", ['catatan_penyelesaian' => 'x'])->assertStatus(403);
@@ -159,7 +161,7 @@ test('RBAC: hanya admin lapangan yang boleh melapor dan me-resolve kendala', fun
 });
 
 test('kendala atau proyek tidak ditemukan mengembalikan 404', function () {
-    Sanctum::actingAs(ProyekUji::user('AdminLapangan'));
+    Sanctum::actingAs(ProyekUji::user('ProjectManager'));
 
     $this->patchJson('/api/kendala/9999/resolve', ['catatan_penyelesaian' => 'x'])
         ->assertStatus(404)->assertJsonPath('message', 'Kendala tidak ditemukan.');
