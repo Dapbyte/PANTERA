@@ -11,16 +11,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
-// Tempat untuk menghitung seluruh parameter untuk dikirim ke LLM atau dashboard
-// 1.  Termin berjalan: termin dengan nomor_termin terkecil yang statusnya bukan Diajukan ke Dinas dan bukan SP2D cair.
-// 2.  Target ekspektasi (kurva S): interpolasi linear dari titik awal ke tenggat. Titik awal = tenggat termin sebelumnya (atau tanggal_mulai untuk termin 1), dengan persentase awal = target termin sebelumnya (atau 0).
-// 3.  deviasi_poin = realisasi - target ekspektasi (negatif berarti tertinggal).
-// 4.  laju (poin/hari) dari maksimal 3 laporan terakhir; bila belum ada, dipakai laju rencana.
-// 5.  hari_terlambat_progres = max(0, ceil(sisa_ke_target / laju) - hari_ke_tenggat).
-// 6.  estimasi_hari_terlambat = hari_terlambat_progres + jumlah estimasi_hari_tertunda kendala yang masih Aktif.
-// 7.  estimasi_kerugian = nilai_tagihan x tarif x estimasi_hari_terlambat.
-// 8.  Status: Waspada bila tertinggal > 2 poin, atau ada kendala Berat aktif, atau skor kendala >= 3, atau ada hari terlambat. Kritis bila tenggat lewat dan target belum tercapai, atau tertinggal >= 10 poin, atau skor kendala >= 6. Selain itu Aman.
-
 class EarlyWarningService
 {
     public const STATUS_AMAN = 'Aman';
@@ -30,13 +20,14 @@ class EarlyWarningService
     public const STATUS_KRITIS = 'Kritis';
 
     public function __construct(
-        protected RekomendasiService $rekomendasiService
+        protected RekomendasiService $rekomendasiService,
+        protected WeatherService $weatherService
     ) {}
 
-    public function analyze(Proyek $proyek, ?CarbonInterface $today = null): array
+    public function analyze(Proyek $proyek, ?CarbonInterface $today = null, bool $hideFinancials = false): array
     {
         $payload = $this->evaluate($proyek, $today);
-        $payload['rekomendasi'] = $this->rekomendasiService->generate($payload);
+        $payload['rekomendasi'] = $this->rekomendasiService->generate($payload, $hideFinancials);
 
         return $payload;
     }
@@ -57,22 +48,23 @@ class EarlyWarningService
     {
         $today = Carbon::instance($today ?? now())->startOfDay();
 
-        // Query segar (bukan relasi ter-cache) agar hasil selalu terbaru setelah penulisan.
         $termins = Termin::where('id_proyek', $proyek->id_proyek)->orderBy('nomor_termin')->get();
         $laporan = ProgresFisik::where('id_proyek', $proyek->id_proyek)
             ->orderBy('tanggal_lapor')
             ->orderBy('id_progres')
             ->get();
-        $kendalaAktif = KendalaLapangan::whereIn(
-            'id_progres',
-            ProgresFisik::where('id_proyek', $proyek->id_proyek)->select('id_progres')
-        )
+
+        $kendalaAktif = KendalaLapangan::where(function ($q) use ($proyek) {
+            $q->where('id_proyek', $proyek->id_proyek)
+                ->orWhereIn(
+                    'id_progres',
+                    ProgresFisik::where('id_proyek', $proyek->id_proyek)->select('id_progres')
+                );
+        })
             ->where('status_penanganan', KendalaLapangan::STATUS_AKTIF)
             ->orderBy('id_kendala')
             ->get();
 
-        // Termin berjalan = termin terdepan yang masih bergantung pada kerja lapangan.
-        // Termin 'Diajukan ke Dinas' / 'SP2D cair' sudah lepas dari risiko keterlambatan lapangan.
         $terminBerjalan = $termins->first(fn (Termin $t) => ! in_array(
             $t->status_penagihan,
             [Termin::STATUS_DIAJUKAN, Termin::STATUS_SP2D_CAIR],
@@ -83,14 +75,21 @@ class EarlyWarningService
 
         $skorKendala = $this->hitungSkorKendala($kendalaAktif);
         $hariKendala = (int) $kendalaAktif->sum('estimasi_hari_tertunda');
+        $cuaca = $this->weatherService->forecast($proyek->latitude, $proyek->longitude);
+        $hariCuaca = (int) ($cuaca['estimasi_hari_tertunda'] ?? 0);
+        $adaKendalaBerat = $kendalaAktif->contains(fn (KendalaLapangan $k) => $k->tingkat_keparahan === 'Berat');
+        $cfg = config('pantera.early_warning');
 
         $payload = [
             'id_proyek' => $proyek->id_proyek,
             'kode_proyek' => $proyek->kode_proyek,
             'nama_proyek' => $proyek->nama_proyek,
+            'lokasi' => $proyek->lokasi,
+            'status_proyek' => $proyek->status_proyek,
             'tanggal_evaluasi' => $today->toDateString(),
             'status' => self::STATUS_AMAN,
             'termin_berjalan' => null,
+            'cuaca' => $cuaca,
             'progres' => [
                 'realisasi_terakhir' => $realisasi,
                 'tanggal_lapor_terakhir' => Tanggal::format($laporanTerakhir?->tanggal_lapor),
@@ -102,16 +101,19 @@ class EarlyWarningService
             'prediksi' => [
                 'hari_terlambat_progres' => 0,
                 'hari_terlambat_kendala' => $hariKendala,
-                'estimasi_hari_terlambat' => 0,
+                'hari_terlambat_cuaca' => $hariCuaca,
+                'estimasi_hari_terlambat' => $hariKendala + $hariCuaca,
                 'estimasi_kerugian' => 0.0,
             ],
             'skor_kendala' => $skorKendala,
             'kendala_aktif' => $kendalaAktif->map(fn (KendalaLapangan $k) => [
                 'id_kendala' => $k->id_kendala,
+                'judul_kendala' => $k->judul_kendala ?? $k->kategori_kendala,
                 'kategori_kendala' => $k->kategori_kendala,
                 'tingkat_keparahan' => $k->tingkat_keparahan,
                 'deskripsi_kendala' => $k->deskripsi_kendala,
                 'estimasi_hari_tertunda' => (int) $k->estimasi_hari_tertunda,
+                'penanggung_jawab' => $k->penanggung_jawab,
                 'tanggal_kejadian' => Tanggal::format($k->tanggal_kejadian),
                 'path_foto' => $k->path_foto,
                 'foto_paths' => $k->foto_paths ?? ($k->path_foto ? [$k->path_foto] : []),
@@ -124,8 +126,18 @@ class EarlyWarningService
             ],
         ];
 
-        // Tidak ada termin yang masih bergantung pada kerja lapangan: tidak ada risiko tersisa.
+        $statusCuaca = $this->evaluasiStatusTanpaTermin($cuaca, $skorKendala, $hariKendala, $adaKendalaBerat, $cfg);
+
+        // Bila semua termin sudah diajukan / SP2D cair, risiko penagihan telah selesai.
+        if ($termins->isNotEmpty() && ! $terminBerjalan) {
+            return $payload;
+        }
+
+        // Proyek baru yang belum memiliki jadwal termin: evaluasi berdasarkan cuaca & kendala aktif.
         if (! $terminBerjalan) {
+            $payload['status'] = $statusCuaca;
+            $payload['faktor_penyebab'] = $this->faktorPenyebab(0.0, 0, 0.0, $kendalaAktif, $cuaca);
+
             return $payload;
         }
 
@@ -133,7 +145,6 @@ class EarlyWarningService
         $tenggat = Tanggal::carbon($terminBerjalan->tenggat_waktu)->startOfDay();
         $hariKeTenggat = $this->selisihHari($today, $tenggat);
 
-        // --- Target kurva S (interpolasi linear antara termin sebelumnya dan termin ini) ---
         $sebelumnya = $termins->last(fn (Termin $t) => $t->nomor_termin < $terminBerjalan->nomor_termin);
         $tanggalAwal = $sebelumnya
             ? Tanggal::carbon($sebelumnya->tenggat_waktu)->startOfDay()
@@ -144,16 +155,14 @@ class EarlyWarningService
         $berjalanHari = min(max($this->selisihHari($tanggalAwal, $today), 0), $totalHari);
         $targetEkspektasi = $targetAwal + ($target - $targetAwal) * $berjalanHari / $totalHari;
 
-        $deviasi = round($realisasi - $targetEkspektasi, 2);   // negatif = tertinggal
+        $deviasi = round($realisasi - $targetEkspektasi, 2);
         $ketertinggalan = max(0.0, -$deviasi);
         $sisaKeTarget = max(0.0, $target - $realisasi);
 
-        // --- Laju progres (poin/hari) dari laporan terakhir, fallback ke laju rencana ---
         $laju = $this->hitungLaju($laporan);
         $lajuRencana = ($target - $targetAwal) / $totalHari;
         $lajuPakai = ($laju !== null && $laju > 0) ? $laju : $lajuRencana;
 
-        // --- Estimasi hari terlambat ---
         $hariTerlambatProgres = 0;
         if ($sisaKeTarget > 0) {
             if ($lajuPakai > 0) {
@@ -163,29 +172,24 @@ class EarlyWarningService
                 $hariTerlambatProgres = max(0, -$hariKeTenggat);
             }
         }
-        $estimasiHariTerlambat = $hariTerlambatProgres + $hariKendala;
+        $estimasiHariTerlambat = $hariTerlambatProgres + $hariKendala + $hariCuaca;
         $estimasiKerugian = round(
             $this->kerugianPerHari($terminBerjalan) * $estimasiHariTerlambat,
             2
         );
 
-        // --- Status early warning ---
-        $adaKendalaBerat = $kendalaAktif->contains(fn (KendalaLapangan $k) => $k->tingkat_keparahan === 'Berat');
-        $cfg = config('pantera.early_warning');
-
-        $status = self::STATUS_AMAN;
+        $status = $statusCuaca;
         if (
             $ketertinggalan > $cfg['toleransi_deviasi']
-            || $adaKendalaBerat
-            || $skorKendala >= $cfg['ambang_skor_waspada']
             || $estimasiHariTerlambat > 0
         ) {
-            $status = self::STATUS_WASPADA;
+            if ($status === self::STATUS_AMAN) {
+                $status = self::STATUS_WASPADA;
+            }
         }
         if (
             ($hariKeTenggat < 0 && $sisaKeTarget > 0)
             || $ketertinggalan >= $cfg['ambang_kritis_deviasi']
-            || $skorKendala >= $cfg['ambang_skor_kritis']
         ) {
             $status = self::STATUS_KRITIS;
         }
@@ -207,11 +211,12 @@ class EarlyWarningService
         $payload['prediksi'] = [
             'hari_terlambat_progres' => $hariTerlambatProgres,
             'hari_terlambat_kendala' => $hariKendala,
+            'hari_terlambat_cuaca' => $hariCuaca,
             'estimasi_hari_terlambat' => $estimasiHariTerlambat,
             'estimasi_kerugian' => $estimasiKerugian,
         ];
         $payload['faktor_penyebab'] = $this->faktorPenyebab(
-            $ketertinggalan, $hariKeTenggat, $sisaKeTarget, $kendalaAktif
+            $ketertinggalan, $hariKeTenggat, $sisaKeTarget, $kendalaAktif, $cuaca
         );
         $payload['kurva_s']['target'] = [
             ['tanggal' => $tanggalAwal->toDateString(), 'persentase' => round($targetAwal, 2)],
@@ -223,7 +228,7 @@ class EarlyWarningService
 
     public function portfolio(?CarbonInterface $today = null): array
     {
-        $items = Proyek::where('status_proyek', 'Aktif')
+        $items = Proyek::whereIn('status_proyek', [Proyek::STATUS_AKTIF, Proyek::STATUS_MENUNGGU_KEUANGAN])
             ->orderBy('id_proyek')
             ->get()
             ->map(function (Proyek $proyek) use ($today) {
@@ -233,12 +238,18 @@ class EarlyWarningService
                     'id_proyek' => $proyek->id_proyek,
                     'kode_proyek' => $proyek->kode_proyek,
                     'nama_proyek' => $proyek->nama_proyek,
+                    'status_proyek' => $proyek->status_proyek,
                     'status' => $ew['status'],
                     'termin_berjalan' => $ew['termin_berjalan'],
                     'realisasi_terakhir' => $ew['progres']['realisasi_terakhir'],
                     'deviasi_poin' => $ew['progres']['deviasi_poin'],
                     'estimasi_hari_terlambat' => $ew['prediksi']['estimasi_hari_terlambat'],
                     'estimasi_kerugian' => $ew['prediksi']['estimasi_kerugian'],
+                    'cuaca' => [
+                        'tersedia' => $ew['cuaca']['tersedia'],
+                        'hari_hujan_ringan' => $ew['cuaca']['hari_hujan_ringan'],
+                        'hari_hujan_lebat' => $ew['cuaca']['hari_hujan_lebat'],
+                    ],
                 ];
             });
 
@@ -253,16 +264,44 @@ class EarlyWarningService
     }
 
     /**
-     * Kerugian per hari keterlambatan satu termin (nilai tagihan x tarif).
+     * @param  array<string, mixed>  $cuaca
+     * @param  array<string, mixed>  $cfg
      */
+    protected function evaluasiStatusTanpaTermin(
+        array $cuaca,
+        int $skorKendala,
+        int $hariKendala,
+        bool $adaKendalaBerat,
+        array $cfg
+    ): string {
+        $hujanRingan = (int) ($cuaca['hari_hujan_ringan'] ?? 0);
+        $hujanLebat = (int) ($cuaca['hari_hujan_lebat'] ?? 0);
+
+        if (
+            $skorKendala >= $cfg['ambang_skor_kritis']
+            || $hujanLebat >= ($cfg['ambang_hujan_lebat_kritis'] ?? 3)
+        ) {
+            return self::STATUS_KRITIS;
+        }
+
+        if (
+            $adaKendalaBerat
+            || $hariKendala > 0
+            || $skorKendala >= $cfg['ambang_skor_waspada']
+            || $hujanLebat >= ($cfg['ambang_hujan_lebat_waspada'] ?? 1)
+            || $hujanRingan >= ($cfg['ambang_hujan_ringan_waspada'] ?? 2)
+        ) {
+            return self::STATUS_WASPADA;
+        }
+
+        return self::STATUS_AMAN;
+    }
+
     public function kerugianPerHari(Termin $termin): float
     {
         return (float) $termin->nilai_tagihan * (float) config('pantera.early_warning.tarif_kerugian_per_hari');
     }
 
-    /**
-     * Selisih hari bertanda dari $dari ke $ke (negatif jika $ke sebelum $dari).
-     */
     public function selisihHari(CarbonInterface $dari, CarbonInterface $ke): int
     {
         return (int) round(
@@ -303,8 +342,6 @@ class EarlyWarningService
     }
 
     /**
-     * Titik target kurva S lengkap sepanjang proyek (mulai 0% -> tiap tenggat termin).
-     *
      * @param  Collection<int, Termin>  $termins
      * @return array<int, array{tanggal: string|null, persentase: float}>
      */
@@ -342,13 +379,15 @@ class EarlyWarningService
 
     /**
      * @param  Collection<int, KendalaLapangan>  $kendalaAktif
+     * @param  array<string, mixed>  $cuaca
      * @return array<int, string>
      */
     protected function faktorPenyebab(
         float $ketertinggalan,
         int $hariKeTenggat,
         float $sisaKeTarget,
-        Collection $kendalaAktif
+        Collection $kendalaAktif,
+        array $cuaca = []
     ): array {
         $faktor = [];
 
@@ -358,9 +397,13 @@ class EarlyWarningService
         if ($hariKeTenggat < 0 && $sisaKeTarget > 0) {
             $faktor[] = 'Tenggat termin sudah terlewat '.abs($hariKeTenggat).' hari dan target belum tercapai.';
         }
-        foreach ($kendalaAktif->groupBy('kategori_kendala') as $kategori => $daftar) {
-            $faktor[] = 'Kendala '.$kategori.' aktif ('.$daftar->count().' kejadian, '
-                .(int) $daftar->sum('estimasi_hari_tertunda').' hari tertunda).';
+        $lebat = (int) ($cuaca['hari_hujan_lebat'] ?? 0);
+        $ringan = (int) ($cuaca['hari_hujan_ringan'] ?? 0);
+        if ($lebat > 0 || $ringan >= 2) {
+            $faktor[] = "Prakiraan Open-Meteo 7 hari ke depan mencatat {$lebat} hari hujan lebat dan {$ringan} hari hujan ringan.";
+        }
+        if ($kendalaAktif->isNotEmpty()) {
+            $faktor[] = $kendalaAktif->count().' kendala lapangan masih berstatus Aktif.';
         }
 
         return $faktor;
