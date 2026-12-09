@@ -1,11 +1,13 @@
 import { api } from '../lib/api';
 import type {
   ApiResponse,
+  PmCandidate,
   ProjectDetailResponse,
   ProjectListFilters,
   ProjectListItem,
   Proyek,
   StoreProyekPayload,
+  UpdateProjectFinancePayload,
   UpdateProyekPayload,
 } from '../types/api';
 
@@ -29,6 +31,28 @@ export const projectService = {
 
   async updateProject(idProyek: number, payload: UpdateProyekPayload): Promise<Proyek> {
     const response = await api.put<ApiResponse<Proyek>>(`/projects/${idProyek}`, payload);
+    return response.data.data;
+  },
+
+  async updateFinance(idProyek: number, payload: UpdateProjectFinancePayload): Promise<Proyek> {
+    const response = await api.put<ApiResponse<Proyek>>(`/projects/${idProyek}/keuangan`, payload);
+    return response.data.data;
+  },
+
+  async markSelesai(idProyek: number): Promise<Proyek> {
+    const response = await api.patch<ApiResponse<Proyek>>(`/projects/${idProyek}/selesai`);
+    return response.data.data;
+  },
+
+  async getPmCandidates(): Promise<PmCandidate[]> {
+    const response = await api.get<ApiResponse<PmCandidate[]>>('/projects/pm-candidates');
+    return response.data.data;
+  },
+
+  async assignPm(idProyek: number, idPembuat: number): Promise<Proyek> {
+    const response = await api.patch<ApiResponse<Proyek>>(`/projects/${idProyek}/assign-pm`, {
+      id_pembuat: idPembuat,
+    });
     return response.data.data;
   },
 
