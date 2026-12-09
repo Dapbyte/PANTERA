@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { DESKTOP_CARD_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
   earlyWarningService,
   projectService,
@@ -35,6 +37,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
   const queryClient = useQueryClient();
   const { showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const isDesktop = useIsDesktop();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<'Semua' | EarlyWarningStatus>('Semua');
@@ -273,9 +276,12 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
               {filteredList.map((item) => (
-                <button
+                <motion.button
                   key={item.id_proyek}
                   type="button"
+                  whileHover={isDesktop ? { x: 5, y: -2 } : undefined}
+                  whileTap={isDesktop ? { scale: 0.985 } : undefined}
+                  transition={DESKTOP_CARD_SPRING}
                   onClick={() => onSelectProyek(item.id_proyek)}
                   className="w-full rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/20"
                 >
@@ -337,7 +343,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
 
                     <ChevronRight className="ml-2 h-4 w-4 shrink-0 text-gray-400" />
                   </div>
-                </button>
+                </motion.button>
               ))}
             </div>
           )}
