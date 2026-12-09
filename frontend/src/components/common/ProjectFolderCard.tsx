@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
 import { Check, Palette, RotateCcw, X } from 'lucide-react';
 import type { ProjectListItem } from '../../types/api';
 import { formatTanggal } from '../../lib/formatters';
+import { DESKTOP_FOLDER_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
   DEFAULT_FOLDER_COLOR,
   FOLDER_COLOR_PRESETS,
@@ -38,6 +40,8 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
   onResetColor,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const isDesktop = useIsDesktop();
   const [popoverCoords, setPopoverCoords] = useState<{ top: number; left: number }>({
     top: 0,
     left: 0,
@@ -136,10 +140,13 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
       aria-label={slideLabel}
       className={compact ? 'w-[156px] shrink-0 snap-start' : 'w-[232px] shrink-0 snap-start sm:w-[248px]'}
     >
-      <div
-        className={`group relative transition-transform duration-200 ${
-          isSelected ? '-translate-y-0.5' : 'hover:-translate-y-0.5'
-        }`}
+      <motion.div
+        whileHover={isDesktop ? { y: -4, scale: 1.015 } : undefined}
+        whileTap={isDesktop ? { scale: 0.98 } : undefined}
+        transition={DESKTOP_FOLDER_SPRING}
+        onHoverStart={() => setHovered(true)}
+        onHoverEnd={() => setHovered(false)}
+        className="group relative"
       >
         {/* Main clickable folder surface with fixed uniform height for empty & filled folders */}
         <div
@@ -190,11 +197,21 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
 
           {/* Conditional Paper Inside Pocket: ONLY when fileCount > 0 */}
           {hasFiles && (
-            <div
+            <motion.div
               aria-hidden="true"
-              className={`absolute inset-x-3 transition-transform duration-200 ${
+              initial={false}
+              animate={
+                isDesktop
+                  ? {
+                      y: isSelected ? -12 : hovered ? -5 : 0,
+                      scale: isSelected ? 1.03 : 1,
+                    }
+                  : { y: isSelected ? -8 : 0 }
+              }
+              transition={DESKTOP_FOLDER_SPRING}
+              className={`absolute inset-x-3 ${
                 compact ? 'top-[14px]' : 'top-[18px]'
-              } ${isSelected ? '-translate-y-2' : ''}`}
+              }`}
             >
               <div
                 className={`mx-1.5 rounded-t-lg bg-white/80 shadow-xs ${
@@ -213,21 +230,33 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
                   {fileCount}
                 </span>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* Front Folder Flap (opens via perspective tilt when selected) */}
-          <div
+          <motion.div
             data-opened={isSelected ? 'true' : 'false'}
+            initial={false}
+            animate={
+              isDesktop
+                ? {
+                    rotateX: isSelected ? -24 : hovered ? -8 : 0,
+                    y: isSelected ? 2 : 0,
+                  }
+                : { rotateX: isSelected ? -16 : 0 }
+            }
+            transition={DESKTOP_FOLDER_SPRING}
             style={
               {
                 '--folder-bg': safeColor,
                 '--folder-ink': inkColor,
+                transformPerspective: 800,
+                transformOrigin: 'bottom center',
                 background: `linear-gradient(155deg, ${topHighlightColor} 0%, ${safeColor} 58%, ${tabColor} 100%)`,
                 boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 20px rgba(15, 23, 42, 0.12)',
               } as React.CSSProperties
             }
-            className={`pantera-folder-ink pantera-folder-flap absolute inset-x-0 bottom-0 flex flex-col justify-end rounded-[20px] ${flapHeightClass} ${
+            className={`pantera-folder-ink absolute inset-x-0 bottom-0 flex flex-col justify-end rounded-[20px] ${flapHeightClass} ${
               compact ? 'p-3' : 'p-4'
             }`}
           >
@@ -247,7 +276,7 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
                 {hasFiles ? `${fileCount} berkas` : 'Folder kosong'}
               </p>
             </div>
-          </div>
+          </motion.div>
         </div>
 
         {/* Dedicated Color Customizer Button positioned cleanly inside front flap top-right */}
@@ -275,7 +304,7 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
             <Palette className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
           </button>
         )}
-      </div>
+      </motion.div>
 
       {canEditColor &&
         pickerOpen &&
