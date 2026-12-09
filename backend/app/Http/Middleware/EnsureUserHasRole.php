@@ -28,7 +28,7 @@ class EnsureUserHasRole
             return $this->errorResponse('Akses ditolak: Akun pengguna dinonaktifkan.', 403);
         }
 
-        // Normalisasi daftar role (mendukung 'role:Direktur' dan 'role:Direktur,SekretarisKeuangan')
+        // Normalisasi daftar role (mendukung 'role:Direktur' dan 'role:Direktur,Keuangan')
         $allowedRoles = [];
         foreach ($roles as $role) {
             foreach (explode(',', $role) as $r) {
