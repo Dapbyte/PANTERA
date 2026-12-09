@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
   archiveService,
   earlyWarningService,
@@ -83,6 +85,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
   const queryClient = useQueryClient();
   const { confirm, showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const isDesktop = useIsDesktop();
 
   const [rawView, setRawView] = useUrlParam('view');
   const featureView: FeatureView =
@@ -703,26 +706,54 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   role="tab"
                   aria-selected={progresTab === 'riwayat'}
                   onClick={() => setProgresTab('riwayat')}
-                  className={`shrink-0 whitespace-nowrap border-b-2 pb-3 text-xs font-semibold transition sm:text-sm ${
+                  className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
                     progresTab === 'riwayat'
-                      ? 'border-[#245EDF] text-[#245EDF]'
-                      : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+                      ? 'text-[#245EDF]'
+                      : 'text-gray-500 hover:text-gray-800'
                   }`}
                 >
-                  Riwayat ({progressList.length})
+                  <span>Riwayat ({progressList.length})</span>
+                  {progresTab === 'riwayat' &&
+                    (isDesktop ? (
+                      <motion.span
+                        layoutId="progres-tab-underline"
+                        transition={DESKTOP_SPRING}
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ))}
                 </button>
                 <button
                   type="button"
                   role="tab"
                   aria-selected={progresTab === 'form'}
                   onClick={() => setProgresTab('form')}
-                  className={`shrink-0 whitespace-nowrap border-b-2 pb-3 text-xs font-semibold transition sm:text-sm ${
+                  className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
                     progresTab === 'form'
-                      ? 'border-[#245EDF] text-[#245EDF]'
-                      : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+                      ? 'text-[#245EDF]'
+                      : 'text-gray-500 hover:text-gray-800'
                   }`}
                 >
-                  Form Laporan Progres Kerjaan
+                  <span>Form Laporan Progres Kerjaan</span>
+                  {progresTab === 'form' &&
+                    (isDesktop ? (
+                      <motion.span
+                        layoutId="progres-tab-underline"
+                        transition={DESKTOP_SPRING}
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                      />
+                    ))}
                 </button>
               </div>
             </div>
