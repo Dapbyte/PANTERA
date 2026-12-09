@@ -39,6 +39,12 @@ class BankCreditController extends Controller
      */
     public function store(StoreBankCreditRequest $request): JsonResponse
     {
+        $idProyek = (int) $request->validated('id_proyek');
+        $proyek = Proyek::find($idProyek);
+        if (! $proyek || ! $proyek->isFinanciallyReady()) {
+            return $this->errorResponse('Data keuangan proyek belum dilengkapi oleh Keuangan.', 422);
+        }
+
         $kredit = $this->bankCreditService->create(
             $request->validated(),
             (int) $request->user()->id_pengguna
