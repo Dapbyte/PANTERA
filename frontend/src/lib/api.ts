@@ -1,8 +1,12 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type { ApiResponse } from '../types/api';
-
-const TOKEN_KEY = 'pantera_token';
-const USER_KEY = 'pantera_user';
+import {
+  TOKEN_KEY,
+  USER_KEY,
+  broadcastForbidden,
+  broadcastUnauthorized,
+  clearAuthStorage,
+} from './session';
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -32,18 +36,21 @@ api.interceptors.response.use(
     return response;
   },
   (error: AxiosError<ApiResponse<unknown>>) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+    if (status === 401) {
       // Token tidak valid atau kedaluwarsa -> bersihkan sesi dan kabari shell agar redirect ke Login
       console.warn('[PANTERA API] Sesi autentikasi telah berakhir.');
       const url = error.config?.url ?? '';
       const isAuthLifecycleRequest = url.includes('/auth/login') || url.includes('/auth/logout');
       if (!isAuthLifecycleRequest) {
-        localStorage.removeItem(TOKEN_KEY);
-        localStorage.removeItem(USER_KEY);
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new Event('pantera:unauthorized'));
-        }
+        clearAuthStorage();
+        broadcastUnauthorized();
       }
+    } else if (status === 403) {
+      const msg =
+        error.response?.data?.message ||
+        'Akses ditolak: Anda tidak memiliki izin untuk membuka data ini.';
+      broadcastForbidden(msg);
     }
     return Promise.reject(error);
   }
@@ -66,7 +73,7 @@ export const setAuthToken = (token: string | null): void => {
 };
 
 export const removeAuthToken = (): void => {
-  localStorage.removeItem(TOKEN_KEY);
+  clearAuthStorage();
   localStorage.removeItem(USER_KEY);
 };
 
