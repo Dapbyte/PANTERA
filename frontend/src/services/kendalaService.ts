@@ -25,11 +25,15 @@ export const kendalaService = {
    */
   async create(idProyek: number, payload: StoreKendalaPayload): Promise<KendalaMutationResponseData> {
     const formData = new FormData();
+    formData.append('judul_kendala', payload.judul_kendala);
     formData.append('kategori_kendala', payload.kategori_kendala);
     formData.append('tingkat_keparahan', payload.tingkat_keparahan);
     formData.append('deskripsi_kendala', payload.deskripsi_kendala);
     formData.append('estimasi_hari_tertunda', String(payload.estimasi_hari_tertunda));
 
+    if (payload.penanggung_jawab && payload.penanggung_jawab.trim() !== '') {
+      formData.append('penanggung_jawab', payload.penanggung_jawab.trim());
+    }
     if (payload.id_progres) {
       formData.append('id_progres', String(payload.id_progres));
     }
