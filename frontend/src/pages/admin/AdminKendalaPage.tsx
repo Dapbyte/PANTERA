@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion } from 'motion/react';
+import { DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
   authService,
   earlyWarningService,
@@ -54,6 +56,7 @@ export const AdminKendalaPage: React.FC = () => {
   const { showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
   const currentUser = authService.getCurrentUser();
+  const isDesktop = useIsDesktop();
 
   const [activeTab, setActiveTab] = useState<'riwayat' | 'lapor'>('riwayat');
   const [kendalaPage, setKendalaPage] = useState(1);
@@ -226,26 +229,54 @@ export const AdminKendalaPage: React.FC = () => {
               role="tab"
               aria-selected={activeTab === 'riwayat'}
               onClick={() => setActiveTab('riwayat')}
-              className={`shrink-0 whitespace-nowrap border-b-2 pb-3 text-xs font-semibold transition ${
+              className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors ${
                 activeTab === 'riwayat'
-                  ? 'border-[#245EDF] text-[#245EDF]'
-                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+                  ? 'text-[#245EDF]'
+                  : 'text-gray-500 hover:text-gray-800'
               }`}
             >
-              Riwayat Kendala ({kendalaList.length})
+              <span>Riwayat Kendala ({kendalaList.length})</span>
+              {activeTab === 'riwayat' &&
+                (isDesktop ? (
+                  <motion.span
+                    layoutId="kendala-tab-underline"
+                    transition={DESKTOP_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ))}
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'lapor'}
               onClick={() => setActiveTab('lapor')}
-              className={`shrink-0 whitespace-nowrap border-b-2 pb-3 text-xs font-semibold transition ${
+              className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors ${
                 activeTab === 'lapor'
-                  ? 'border-[#245EDF] text-[#245EDF]'
-                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+                  ? 'text-[#245EDF]'
+                  : 'text-gray-500 hover:text-gray-800'
               }`}
             >
-              Lapor Kendala Baru
+              <span>Lapor Kendala Baru</span>
+              {activeTab === 'lapor' &&
+                (isDesktop ? (
+                  <motion.span
+                    layoutId="kendala-tab-underline"
+                    transition={DESKTOP_SPRING}
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-0.5 bg-[#245EDF]"
+                  />
+                ))}
             </button>
           </div>
 
