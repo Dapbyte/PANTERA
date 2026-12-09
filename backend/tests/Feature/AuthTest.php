@@ -52,7 +52,7 @@ test('login gagal jika akun berstatus tidak aktif', function () {
         'nama' => 'User Nonaktif',
         'email' => 'nonaktif@pantera.id',
         'password_hash' => Hash::make('password123'),
-        'peran' => 'AdminLapangan',
+        'peran' => 'ProjectManager',
         'status_aktif' => false,
     ]);
 
@@ -79,14 +79,14 @@ test('get profile me berhasil bagi user terautentikasi', function () {
             'status' => 'success',
             'data' => [
                 'email' => 'keuangan@pantera.id',
-                'peran' => 'SekretarisKeuangan',
+                'peran' => 'Keuangan',
             ],
         ]);
 });
 
-test('direktur dapat melihat daftar seluruh pengguna', function () {
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
-    Sanctum::actingAs($direktur);
+test('administrator dapat melihat daftar seluruh pengguna', function () {
+    $admin = User::where('email', 'admin@pantera.id')->first();
+    Sanctum::actingAs($admin);
 
     $response = $this->getJson('/api/users');
 
@@ -100,28 +100,29 @@ test('direktur dapat melihat daftar seluruh pengguna', function () {
         ]);
 });
 
-test('admin lapangan dilarang mengakses daftar pengguna oleh rbac', function () {
-    $lapangan = User::where('email', 'lapangan@pantera.id')->first();
-    Sanctum::actingAs($lapangan);
+test('direktur keuangan dan project manager dilarang mengakses daftar pengguna oleh rbac', function () {
+    foreach (['direktur@pantera.id', 'keuangan@pantera.id', 'pm@pantera.id'] as $email) {
+        $user = User::where('email', $email)->first();
+        Sanctum::actingAs($user);
 
-    $response = $this->getJson('/api/users');
-
-    $response->assertStatus(403)
-        ->assertJson([
-            'status' => 'error',
-            'message' => 'Akses ditolak: Anda tidak memiliki wewenang untuk aksi ini.',
-        ]);
+        $this->getJson('/api/users')
+            ->assertStatus(403)
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'Akses ditolak: Anda tidak memiliki wewenang untuk aksi ini.',
+            ]);
+    }
 });
 
-test('direktur dapat menambahkan pengguna baru', function () {
-    $direktur = User::where('email', 'direktur@pantera.id')->first();
-    Sanctum::actingAs($direktur);
+test('administrator dapat menambahkan pengguna baru', function () {
+    $admin = User::where('email', 'admin@pantera.id')->first();
+    Sanctum::actingAs($admin);
 
     $response = $this->postJson('/api/users', [
-        'nama' => 'Staff Lapangan Baru',
-        'email' => 'lapanganbaru@pantera.id',
+        'nama' => 'Project Manager Baru',
+        'email' => 'pmbaru@pantera.id',
         'password' => 'password123',
-        'peran' => 'AdminLapangan',
+        'peran' => 'ProjectManager',
         'lokasi_tugas' => 'Proyek Bintaro',
     ]);
 
@@ -130,14 +131,14 @@ test('direktur dapat menambahkan pengguna baru', function () {
             'status' => 'success',
             'message' => 'Pengguna baru berhasil ditambahkan.',
             'data' => [
-                'nama' => 'Staff Lapangan Baru',
-                'email' => 'lapanganbaru@pantera.id',
-                'peran' => 'AdminLapangan',
+                'nama' => 'Project Manager Baru',
+                'email' => 'pmbaru@pantera.id',
+                'peran' => 'ProjectManager',
             ],
         ]);
 
     $this->assertDatabaseHas('pengguna', [
-        'email' => 'lapanganbaru@pantera.id',
+        'email' => 'pmbaru@pantera.id',
     ]);
 });
 
@@ -164,7 +165,7 @@ test('user dapat memperbarui profilnya', function () {
 });
 
 test('logout berhasil mencabut access token', function () {
-    $user = User::where('email', 'lapangan@pantera.id')->first();
+    $user = User::where('email', 'pm@pantera.id')->first();
     $token = $user->createToken('test_token')->plainTextToken;
 
     $response = $this->withHeader('Authorization', 'Bearer '.$token)
