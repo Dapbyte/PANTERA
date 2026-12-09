@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   billingService,
   earlyWarningService,
   projectService,
   terminService,
+  type CreateTerminItemPayload,
   type EarlyWarningAnalysis,
   type ProjectDetailResponse,
   type TerminChecklistResponse,
@@ -12,6 +13,8 @@ import {
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatRupiahCompact, formatTanggal } from '../../lib/formatters';
+import { useUrlParam } from '../../lib/urlState';
+import { useProyekStatusSync } from '../../lib/useProyekStatusSync';
 import { DownloadPerformanceReportButton } from '../../components/common/DownloadPerformanceReportButton';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
 import { ProjectMonitoringPanel } from '../../components/common/ProjectMonitoringPanel';
@@ -22,12 +25,19 @@ import {
   EarlyWarningStatusBanner,
 } from '../../components/common/EarlyWarningVisuals';
 import {
+  ActionMenu,
   BackButton,
+  CurrencyInput,
   CustomCheckbox,
   FieldError,
+  MobileEntityCard,
+  NumberInput,
   SkeletonDashboard,
+  StatusIndicator,
   WheelDatePicker,
+  type ActionMenuItem,
 } from '../../components/ui';
+import { getTerminStatusProps } from '../../lib/statusMaps';
 import {
   AlertCircle,
   AlertTriangle,
@@ -36,8 +46,11 @@ import {
   Eye,
   FileCheck2,
   Phone,
+  Plus,
   RotateCcw,
   Send,
+  Trash2,
+  Upload,
   XCircle,
 } from 'lucide-react';
 import {
@@ -65,7 +78,17 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
   const { prompt, showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
 
-  const [activeTab, setActiveTab] = useState<'peringatan' | 'monitoring' | 'berkas' | 'penagihan'>('peringatan');
+  const [rawTab, setRawTab] = useUrlParam('view');
+  const activeTab: 'keuangan' | 'peringatan' | 'monitoring' | 'berkas' | 'penagihan' =
+    rawTab === 'keuangan' ||
+    rawTab === 'monitoring' ||
+    rawTab === 'berkas' ||
+    rawTab === 'penagihan'
+      ? rawTab
+      : 'peringatan';
+  const setActiveTab = (
+    next: 'keuangan' | 'peringatan' | 'monitoring' | 'berkas' | 'penagihan'
+  ) => setRawTab(next === 'peringatan' ? null : next);
   const [userSelectedTerminId, setUserSelectedTerminId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -77,6 +100,14 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
     subtitle: string;
     fileNameHint: string;
   } | null>(null);
+
+  // Finance setup state (PUT /projects/{id}/keuangan)
+  const [nilaiKontrak, setNilaiKontrak] = useState<number>(0);
+  const [totalPagu, setTotalPagu] = useState<number>(0);
+  const [terminSetupList, setTerminSetupList] = useState<CreateTerminItemPayload[]>([]);
+  const [financeInitProjectId, setFinanceInitProjectId] = useState<number | null>(null);
+  const [savingFinance, setSavingFinance] = useState(false);
+  const [financeErr, setFinanceErr] = useState<string | null>(null);
 
   // Billing forms
   const [nomorSuratSerah, setNomorSuratSerah] = useState('');
@@ -118,6 +149,106 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
     enabled: Boolean(selectedTerminId),
   });
 
+  useProyekStatusSync(
+    proyekId,
+    detail?.proyek.status_proyek,
+    detail?.proyek.siap_keuangan
+  );
+
+  const siapKeuangan = detail?.proyek
+    ? Boolean(
+        detail.proyek.siap_keuangan ??
+          detail.proyek.status_proyek !== 'Menunggu Data Keuangan'
+      )
+    : true;
+
+  useEffect(() => {
+    if (!detail?.proyek || financeInitProjectId === detail.proyek.id_proyek) return;
+    const p = detail.proyek;
+    const kontrak = Number(p.nilai_kontrak ?? 0);
+    const pagu = Number(p.rab?.total_pagu ?? 0);
+    const existingTermins = p.termin ?? [];
+    const timer = window.setTimeout(() => {
+      setNilaiKontrak(kontrak);
+      setTotalPagu(pagu);
+      setTerminSetupList(
+        existingTermins.length > 0
+          ? existingTermins.map((t) => ({
+              id_termin: t.id_termin,
+              nomor_termin: t.nomor_termin,
+              target_persentase: Number(t.target_persentase),
+              nilai_tagihan: Number(t.nilai_tagihan ?? 0),
+              tenggat_waktu: t.tenggat_waktu.slice(0, 10),
+            }))
+          : [
+              {
+                nomor_termin: 1,
+                target_persentase: 100,
+                nilai_tagihan: kontrak,
+                tenggat_waktu: p.tanggal_selesai.slice(0, 10),
+              },
+            ]
+      );
+      setFinanceInitProjectId(p.id_proyek);
+      if (p.status_proyek === 'Menunggu Data Keuangan' && !rawTab) {
+        setRawTab('keuangan');
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [detail, financeInitProjectId, rawTab, setRawTab]);
+
+  const sumSetupTagihan = terminSetupList.reduce(
+    (acc, t) => acc + (Number(t.nilai_tagihan) || 0),
+    0
+  );
+  const diffSetupTagihan = nilaiKontrak - sumSetupTagihan;
+  const maxSetupPct =
+    terminSetupList.length > 0
+      ? Number(terminSetupList[terminSetupList.length - 1].target_persentase) || 0
+      : 0;
+
+  const handleSaveFinance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail?.proyek) return;
+    if (nilaiKontrak <= 0 || totalPagu <= 0) {
+      setFinanceErr('Nilai kontrak dan total pagu RAB harus lebih besar dari Rp 0.');
+      return;
+    }
+    if (totalPagu > nilaiKontrak) {
+      setFinanceErr('Total pagu RAB tidak boleh melebihi nilai kontrak.');
+      return;
+    }
+    if (terminSetupList.length === 0 || Math.abs(diffSetupTagihan) > 0.01) {
+      setFinanceErr('Akumulasi nilai tagihan termin harus sama dengan nilai kontrak.');
+      return;
+    }
+    if (Math.abs(maxSetupPct - 100) > 0.01) {
+      setFinanceErr('Persentase kumulatif termin terakhir harus mencapai 100%.');
+      return;
+    }
+
+    setFinanceErr(null);
+    setSavingFinance(true);
+    try {
+      await projectService.updateFinance(proyekId, {
+        nilai_kontrak: nilaiKontrak,
+        total_pagu: totalPagu,
+        termin: terminSetupList,
+      });
+      setFinanceInitProjectId(null);
+      showToast({
+        type: 'success',
+        message: 'Data keuangan proyek berhasil disimpan. Status proyek kini Aktif.',
+      });
+      await invalidateAll();
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    } catch (err: unknown) {
+      setFinanceErr(extractApiError(err, 'Gagal menyimpan data keuangan proyek.'));
+    } finally {
+      setSavingFinance(false);
+    }
+  };
+
   const invalidateAll = async () => {
     await queryClient.invalidateQueries({ queryKey: ['projects'] });
     await queryClient.invalidateQueries({ queryKey: ['termin'] });
@@ -135,7 +266,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
     if (!approve) {
       const reason = await prompt({
         title: 'Tolak & Minta Revisi Berkas',
-        message: `Tuliskan alasan penolakan / koreksi untuk "${labelDokumen}" agar segera diperbaiki Admin Lapangan:`,
+        message: `Tuliskan alasan penolakan / koreksi untuk "${labelDokumen}" agar segera diperbaiki Project Manager:`,
         placeholder: 'Misal: Tanda tangan belum lengkap atau hasil scan buram',
         confirmLabel: 'Kembalikan ke Lapangan',
         required: true,
@@ -304,26 +435,13 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
     return Array.from(map.values()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   })();
 
-  const getTerminBadgeClass = (status: TerminListItem['status_penagihan']) => {
-    switch (status) {
-      case 'SP2D cair':
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-200';
-      case 'Siap serah':
-        return 'bg-amber-400 text-amber-950';
-      case 'Diajukan ke Dinas':
-        return 'bg-sky-100 text-sky-800';
-      default:
-        return 'bg-gray-100 text-gray-600';
-    }
-  };
-
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <BackButton onClick={onBack} title="Kembali ke Daftar Proyek" />
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#1877F2] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#245EDF] tracking-tight">
               {detail?.proyek.kode_proyek} — {detail?.proyek.nama_proyek}
             </h1>
             <p className="text-xs text-gray-500">{detail?.proyek.dinas_pemberi_kerja}</p>
@@ -350,7 +468,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
               onClick={() => setUserSelectedTerminId(t.id_termin)}
               className={`flex h-[122px] flex-col justify-between rounded-2xl p-5 text-left transition ${
                 isSelected
-                  ? 'bg-[#1877F2] text-white shadow-md shadow-blue-500/20'
+                  ? 'bg-[#245EDF] text-white shadow-md shadow-blue-500/20'
                   : 'border border-gray-100 bg-white text-gray-900 shadow-sm hover:border-blue-200'
               }`}
             >
@@ -360,13 +478,11 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                 >
                   Termin {t.nomor_termin} ({t.target_persentase}%)
                 </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${getTerminBadgeClass(
-                    t.status_penagihan
-                  )}`}
-                >
-                  {t.status_penagihan}
-                </span>
+                <StatusIndicator
+                  {...getTerminStatusProps(t.status_penagihan)}
+                  size="xs"
+                  className={isSelected ? '[&_span:last-child]:text-white' : ''}
+                />
               </div>
               <div className="text-2xl font-bold tracking-tight">
                 {formatRupiahCompact(t.nilai_tagihan)}
@@ -389,6 +505,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
         >
           {(
             [
+              { key: 'keuangan', label: siapKeuangan ? 'Kelola Keuangan' : 'Lengkapi Keuangan (!)' },
               { key: 'peringatan', label: 'Peringatan Dini' },
               { key: 'monitoring', label: 'Progres & Kendala' },
               { key: 'berkas', label: 'Berkas Checklist' },
@@ -405,7 +522,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                 onClick={() => setActiveTab(tab.key)}
                 className={`shrink-0 whitespace-nowrap border-b-2 pb-3 pt-1 text-xs font-semibold transition ${
                   isActive
-                    ? 'border-[#1877F2] text-[#1877F2]'
+                    ? 'border-[#245EDF] text-[#245EDF]'
                     : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
                 }`}
               >
@@ -415,6 +532,226 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           })}
         </div>
       </div>
+
+      {/* TAB 0: KELOLA / LENGKAPI DATA KEUANGAN PROYEK */}
+      {activeTab === 'keuangan' && detail?.proyek && (
+        <form
+          onSubmit={handleSaveFinance}
+          noValidate
+          className="space-y-5 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">
+                Pengaturan Nilai Kontrak, Pagu RAB, &amp; Jadwal Termin
+              </h2>
+              <p className="text-xs text-gray-500">
+                Setelah disimpan, proyek otomatis berstatus Aktif dan fitur material/termin dapat
+                berjalan.
+              </p>
+            </div>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                siapKeuangan
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              {detail.proyek.status_proyek}
+            </span>
+          </div>
+
+          {financeErr && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {financeErr}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700">
+                Nilai Kontrak (Rp)
+              </label>
+              <CurrencyInput
+                ariaLabel="Nilai Kontrak Proyek"
+                value={nilaiKontrak}
+                onChange={(val) => {
+                  setNilaiKontrak(val);
+                  if (totalPagu === 0) setTotalPagu(Math.round(val * 0.9));
+                  setTerminSetupList((prev) =>
+                    prev.map((row, idx) => {
+                      const prevPct =
+                        idx === 0 ? 0 : Number(prev[idx - 1].target_persentase) || 0;
+                      const deltaPct = Math.max(0, (Number(row.target_persentase) || 0) - prevPct);
+                      return { ...row, nilai_tagihan: Math.round((val * deltaPct) / 100) };
+                    })
+                  );
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-gray-700">
+                Total Pagu RAB (Rp)
+              </label>
+              <CurrencyInput
+                ariaLabel="Total Pagu RAB"
+                value={totalPagu}
+                onChange={(val) => setTotalPagu(val)}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-gray-100 bg-slate-50/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-gray-800">
+                Jadwal &amp; Nominal Termin ({terminSetupList.length} tahap)
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setTerminSetupList((prev) => [
+                    ...prev,
+                    {
+                      nomor_termin: prev.length + 1,
+                      target_persentase: 100,
+                      nilai_tagihan: 0,
+                      tenggat_waktu: detail.proyek.tanggal_selesai.slice(0, 10),
+                    },
+                  ])
+                }
+                className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#245EDF] shadow-sm ring-1 ring-blue-200 hover:bg-blue-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Tambah Termin</span>
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              {terminSetupList.map((t, idx) => (
+                <div
+                  key={`${t.nomor_termin}-${idx}`}
+                  className="grid grid-cols-1 items-end gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:grid-cols-12"
+                >
+                  <div className="sm:col-span-2">
+                    <div className="text-[10px] font-semibold uppercase text-gray-400">Termin</div>
+                    <div className="text-xs font-bold text-[#245EDF]">Ke-{t.nomor_termin}</div>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-[11px] font-medium text-gray-600">
+                      Target Kumulatif (%)
+                    </label>
+                    <NumberInput
+                      ariaLabel={`Target persen termin ${t.nomor_termin}`}
+                      allowDecimal
+                      min={0}
+                      max={100}
+                      value={t.target_persentase}
+                      onChange={(pct) =>
+                        setTerminSetupList((prev) => {
+                          const updated = prev.map((item, i) =>
+                            i === idx
+                              ? { ...item, target_persentase: Math.min(100, Math.max(0, pct)) }
+                              : item
+                          );
+                          return updated.map((row, rIdx) => {
+                            const prevPct =
+                              rIdx === 0 ? 0 : Number(updated[rIdx - 1].target_persentase) || 0;
+                            const deltaPct = Math.max(0, Number(row.target_persentase) - prevPct);
+                            return {
+                              ...row,
+                              nilai_tagihan: Math.round((nilaiKontrak * deltaPct) / 100),
+                            };
+                          });
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-[11px] font-medium text-gray-600">
+                      Nilai Tagihan (Rp)
+                    </label>
+                    <CurrencyInput
+                      ariaLabel={`Nilai tagihan termin ${t.nomor_termin}`}
+                      value={t.nilai_tagihan}
+                      onChange={(nom) =>
+                        setTerminSetupList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, nilai_tagihan: nom } : item
+                          )
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-[11px] font-medium text-gray-600">
+                      Tenggat ({formatTanggal(detail.proyek.tanggal_mulai)} s/d{' '}
+                      {formatTanggal(detail.proyek.tanggal_selesai)})
+                    </label>
+                    <WheelDatePicker
+                      ariaLabel={`Tenggat termin ${t.nomor_termin}`}
+                      value={t.tenggat_waktu}
+                      onChange={(dateStr) =>
+                        setTerminSetupList((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, tenggat_waktu: dateStr } : item
+                          )
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="flex justify-end sm:col-span-1">
+                    {terminSetupList.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`Hapus termin ${t.nomor_termin}`}
+                        onClick={() =>
+                          setTerminSetupList((prev) =>
+                            prev
+                              .filter((_, i) => i !== idx)
+                              .map((row, i) => ({ ...row, nomor_termin: i + 1 }))
+                          )
+                        }
+                        className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 pt-2 text-xs">
+              <span>
+                Total Tagihan Termin:{' '}
+                <strong className="font-mono">{formatRupiah(sumSetupTagihan)}</strong>
+              </span>
+              <span
+                className={
+                  Math.abs(diffSetupTagihan) <= 0.01 && nilaiKontrak > 0
+                    ? 'font-semibold text-emerald-700'
+                    : 'font-semibold text-rose-600'
+                }
+              >
+                {Math.abs(diffSetupTagihan) <= 0.01 && nilaiKontrak > 0
+                  ? '✓ Sesuai Nilai Kontrak'
+                  : `Selisih: ${formatRupiah(diffSetupTagihan)}`}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={savingFinance}
+              className="rounded-full bg-[#245EDF] px-6 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-600 disabled:opacity-60"
+            >
+              {savingFinance ? 'Menyimpan…' : 'Simpan Data Keuangan'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* TAB 1: PERINGATAN DINI */}
       {activeTab === 'peringatan' && ew && (
@@ -431,7 +768,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
               onClick={onOpenBankCoordination}
               className="flex items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-100"
             >
-              <Phone className="h-3.5 w-3.5 text-[#1877F2]" />
+              <Phone className="h-3.5 w-3.5 text-[#245EDF]" />
               <span>Koordinasi Kredit Bank</span>
             </button>
           </div>
@@ -544,9 +881,9 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                         type="monotone"
                         dataKey="realisasi"
                         name="Realisasi (%)"
-                        stroke="#1877F2"
+                        stroke="#245EDF"
                         strokeWidth={2.5}
-                        dot={{ r: 3, fill: '#1877F2' }}
+                        dot={{ r: 3, fill: '#245EDF' }}
                         connectNulls
                       />
                     </LineChart>
@@ -590,7 +927,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
 
               {ew.rekomendasi && (
                 <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 text-xs">
-                  <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#1877F2]" />
+                  <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0 text-[#245EDF]" />
                   <div>
                     <div className="font-bold text-gray-900">Rekomendasi Sistem</div>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-gray-700">
@@ -625,7 +962,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             </div>
             <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
               <div className="text-[10px] font-semibold uppercase text-gray-400">Diunggah</div>
-              <div className="mt-1 text-2xl font-bold text-[#1877F2]">
+              <div className="mt-1 text-2xl font-bold text-[#245EDF]">
                 {checklist.ringkasan.diunggah} dari {checklist.ringkasan.total} berkas
               </div>
             </div>
@@ -641,61 +978,213 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             </div>
           )}
 
-          <div className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+          {/* Mobile Pill Cards for Checklist Dokumen */}
+          <div className="space-y-3 md:hidden">
+            {checklist.dokumen_wajib.map((dok) => {
+              const isTerminLocked =
+                checklist.termin.status_penagihan === 'Diajukan ke Dinas' ||
+                checklist.termin.status_penagihan === 'SP2D cair';
+              const isBusy = verifyingDocId === dok.id_dokumen;
+
+              const docMenuItems: ActionMenuItem[] = [];
+              if (dok.id_dokumen && !isTerminLocked) {
+                if (!dok.status_verifikasi) {
+                  docMenuItems.push({
+                    key: 'verify',
+                    label: 'Verifikasi',
+                    icon: <CheckCircle2 className="h-4 w-4" />,
+                    variant: 'success',
+                    disabled: isBusy,
+                    onClick: () =>
+                      void handleVerifikasiDokumen(
+                        checklist.termin.id_termin,
+                        dok.id_dokumen as number,
+                        true,
+                        dok.label
+                      ),
+                  });
+                }
+                docMenuItems.push({
+                  key: 'reject',
+                  label: dok.status_verifikasi ? 'Cabut / Revisi' : 'Tolak',
+                  icon: <XCircle className="h-4 w-4" />,
+                  variant: 'danger',
+                  disabled: isBusy,
+                  onClick: () =>
+                    void handleVerifikasiDokumen(
+                      checklist.termin.id_termin,
+                      dok.id_dokumen as number,
+                      false,
+                      dok.label
+                    ),
+                });
+              }
+
+              return (
+                <MobileEntityCard
+                  key={dok.jenis_dokumen}
+                  leading={
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#245EDF]">
+                      <FileCheck2 className="h-5 w-5" />
+                    </div>
+                  }
+                  title={dok.label}
+                  topRight={
+                    docMenuItems.length > 0 ? (
+                      <ActionMenu items={docMenuItems} ariaLabel={`Aksi berkas ${dok.label}`} />
+                    ) : undefined
+                  }
+                  subtitle={
+                    <span className="inline-flex items-start gap-1.5">
+                      <Upload className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span>{dok.diunggah ? 'Berkas sudah diunggah' : 'Belum diunggah'}</span>
+                    </span>
+                  }
+                  subtitleRight={
+                    <StatusIndicator
+                      label={
+                        dok.status_verifikasi
+                          ? 'Terverifikasi'
+                          : dok.catatan_revisi
+                            ? 'Perlu Revisi'
+                            : 'Menunggu'
+                      }
+                      tone={
+                        dok.status_verifikasi
+                          ? 'success'
+                          : dok.catatan_revisi
+                            ? 'danger'
+                            : 'warning'
+                      }
+                      size="xs"
+                    />
+                  }
+                  meta={
+                    dok.catatan_revisi ? (
+                      <span className="inline-flex items-start gap-1 text-[#B91C1C]">
+                        <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>Revisi: {dok.catatan_revisi}</span>
+                      </span>
+                    ) : undefined
+                  }
+                  footer={
+                    dok.diunggah && dok.id_dokumen ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewDoc({
+                            idTermin: checklist.termin.id_termin,
+                            idDokumen: dok.id_dokumen as number,
+                            title: dok.label,
+                            subtitle: `Termin ${checklist.termin.nomor_termin} (${checklist.termin.target_persentase}%)`,
+                            fileNameHint: dok.path_file ?? dok.jenis_dokumen,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 font-semibold text-[#245EDF] hover:underline"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Lihat Berkas</span>
+                      </button>
+                    ) : (
+                      <span className="text-slate-400">
+                        {isTerminLocked ? 'Terkunci' : 'Menunggu unggahan'}
+                      </span>
+                    )
+                  }
+                />
+              );
+            })}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden md:block">
+            <div className="overflow-x-auto px-0.5 pb-1">
+              <table className="pantera-card-table min-w-[720px] text-xs">
                 <thead>
-                  <tr className="border-b border-gray-100 text-[10px] font-semibold uppercase text-gray-400">
-                    <th className="py-3 px-5">Dokumen Wajib</th>
-                    <th className="py-3 px-4 text-center">Unggah</th>
-                    <th className="py-3 px-4 text-center">Verifikasi</th>
-                    <th className="py-3 px-4 text-center">Berkas</th>
-                    <th className="py-3 px-5 text-right">Aksi Verifikasi Keuangan</th>
+                  <tr>
+                    <th className="px-5">Dokumen Wajib</th>
+                    <th className="px-4">Unggah</th>
+                    <th className="px-4">Verifikasi</th>
+                    <th className="px-4 text-center">Berkas</th>
+                    <th className="px-5 text-center">Aksi Verifikasi Keuangan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody>
                   {checklist.dokumen_wajib.map((dok) => {
                     const isTerminLocked =
                       checklist.termin.status_penagihan === 'Diajukan ke Dinas' ||
                       checklist.termin.status_penagihan === 'SP2D cair';
                     const isBusy = verifyingDocId === dok.id_dokumen;
+
+                    const docMenuItems: ActionMenuItem[] = [];
+                    if (dok.id_dokumen && !isTerminLocked) {
+                      if (!dok.status_verifikasi) {
+                        docMenuItems.push({
+                          key: 'verify',
+                          label: 'Verifikasi',
+                          icon: <CheckCircle2 className="h-4 w-4" />,
+                          variant: 'success',
+                          disabled: isBusy,
+                          onClick: () =>
+                            void handleVerifikasiDokumen(
+                              checklist.termin.id_termin,
+                              dok.id_dokumen as number,
+                              true,
+                              dok.label
+                            ),
+                        });
+                      }
+                      docMenuItems.push({
+                        key: 'reject',
+                        label: dok.status_verifikasi ? 'Cabut / Revisi' : 'Tolak',
+                        icon: <XCircle className="h-4 w-4" />,
+                        variant: 'danger',
+                        disabled: isBusy,
+                        onClick: () =>
+                          void handleVerifikasiDokumen(
+                            checklist.termin.id_termin,
+                            dok.id_dokumen as number,
+                            false,
+                            dok.label
+                          ),
+                      });
+                    }
+
                     return (
                       <tr key={dok.jenis_dokumen}>
                         <td className="py-3.5 px-5">
                           <div className="font-semibold text-gray-900">{dok.label}</div>
                           {dok.catatan_revisi && (
-                            <div className="mt-0.5 text-[11px] text-rose-600">
+                            <div className="mt-0.5 text-[11px] text-[#B91C1C]">
                               Revisi: {dok.catatan_revisi}
                             </div>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                              dok.diunggah
-                                ? 'bg-blue-50 text-[#1877F2]'
-                                : 'bg-gray-100 text-gray-500'
-                            }`}
-                          >
-                            {dok.diunggah ? 'Sudah diunggah' : 'Belum diunggah'}
-                          </span>
+                        <td className="py-3.5 px-4">
+                          <StatusIndicator
+                            label={dok.diunggah ? 'Sudah diunggah' : 'Belum diunggah'}
+                            tone={dok.diunggah ? 'info' : 'neutral'}
+                            size="xs"
+                          />
                         </td>
-                        <td className="py-3.5 px-4 text-center">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        <td className="py-3.5 px-4">
+                          <StatusIndicator
+                            label={
                               dok.status_verifikasi
-                                ? 'bg-emerald-50 text-emerald-700'
+                                ? 'Terverifikasi'
                                 : dok.catatan_revisi
-                                  ? 'bg-rose-50 text-rose-700'
-                                  : 'bg-amber-50 text-amber-700'
-                            }`}
-                          >
-                            {dok.status_verifikasi
-                              ? 'Terverifikasi'
-                              : dok.catatan_revisi
-                                ? 'Perlu Revisi'
-                                : 'Menunggu'}
-                          </span>
+                                  ? 'Perlu Revisi'
+                                  : 'Menunggu'
+                            }
+                            tone={
+                              dok.status_verifikasi
+                                ? 'success'
+                                : dok.catatan_revisi
+                                  ? 'danger'
+                                  : 'warning'
+                            }
+                            size="xs"
+                          />
                         </td>
                         <td className="py-3.5 px-4 text-center">
                           {dok.diunggah && dok.id_dokumen ? (
@@ -710,7 +1199,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                                   fileNameHint: dok.path_file ?? dok.jenis_dokumen,
                                 })
                               }
-                              className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-semibold text-[#1877F2] hover:bg-blue-100"
+                              className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-semibold text-[#245EDF] hover:bg-blue-100"
                             >
                               <Eye className="h-3 w-3" />
                               <span>Lihat Berkas</span>
@@ -719,44 +1208,12 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                             <span className="text-gray-400">—</span>
                           )}
                         </td>
-                        <td className="py-3.5 px-5 text-right">
-                          {dok.id_dokumen && !isTerminLocked ? (
-                            <div className="inline-flex items-center gap-1.5">
-                              {!dok.status_verifikasi && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    void handleVerifikasiDokumen(
-                                      checklist.termin.id_termin,
-                                      dok.id_dokumen as number,
-                                      true,
-                                      dok.label
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-                                >
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  <span>Verifikasi</span>
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  void handleVerifikasiDokumen(
-                                    checklist.termin.id_termin,
-                                    dok.id_dokumen as number,
-                                    false,
-                                    dok.label
-                                  )
-                                }
-                                className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
-                              >
-                                <XCircle className="h-3 w-3" />
-                                <span>{dok.status_verifikasi ? 'Cabut / Revisi' : 'Tolak'}</span>
-                              </button>
-                            </div>
+                        <td className="py-2.5 px-5 text-center">
+                          {docMenuItems.length > 0 ? (
+                            <ActionMenu
+                              items={docMenuItems}
+                              ariaLabel={`Aksi verifikasi ${dok.label}`}
+                            />
                           ) : (
                             <span className="text-[11px] text-gray-400">
                               {isTerminLocked ? 'Terkunci' : 'Menunggu unggahan'}
@@ -824,7 +1281,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                     setBillingErrs({});
                   }}
                   placeholder="Misal: 027/DMP/XI/2026"
-                  className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
                 <FieldError message={billingErrs.nomorSuratSerah} />
               </div>
@@ -839,7 +1296,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-full bg-[#1877F2] px-6 py-2.5 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-full bg-[#245EDF] px-6 py-2.5 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{submitting ? 'Memproses…' : 'Submit Penagihan ke Dinas'}</span>
@@ -872,7 +1329,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                       setBillingErrs({});
                     }}
                     placeholder="SP2D-001/2026"
-                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 focus:border-[#1877F2] focus:outline-none"
+                    className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 focus:border-[#245EDF] focus:outline-none"
                   />
                   <FieldError message={billingErrs.nomorSp2d} />
                 </div>
@@ -914,7 +1371,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                       setBillingErrs({});
                     }}
                     placeholder="Jelaskan koreksi yang diminta dinas..."
-                    className="w-full rounded-xl border border-gray-200 bg-white p-2.5 focus:border-[#1877F2] focus:outline-none"
+                    className="w-full rounded-xl border border-gray-200 bg-white p-2.5 focus:border-[#245EDF] focus:outline-none"
                   />
                   <FieldError message={billingErrs.catatanKoreksi} />
                 </div>
