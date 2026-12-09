@@ -1,3 +1,4 @@
+import type { ArchiveCategoriesResponse } from '../types/contracts';
 import { api } from '../lib/api';
 import type {
   ArchiveDetailResponseData,
@@ -11,6 +12,10 @@ import type {
 } from '../types/api';
 
 export const archiveService = {
+  async getCategories(): Promise<ArchiveCategoriesResponse> {
+    const response = await api.get<ApiResponse<ArchiveCategoriesResponse>>('/archive/categories');
+    return response.data.data;
+  },
   /**
    * Pencarian & daftar arsip dengan pagination & pengurutan (selalu 200 OK).
    */
