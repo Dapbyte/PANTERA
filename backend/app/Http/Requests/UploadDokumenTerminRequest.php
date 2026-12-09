@@ -22,7 +22,9 @@ class UploadDokumenTerminRequest extends FormRequest
     {
         return [
             'jenis_dokumen' => ['required', Rule::in(array_keys(config('pantera.dokumen_termin_wajib')))],
-            'file_dokumen' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'file_dokumen' => ['required_without:id_progres', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'id_progres' => ['nullable', 'integer', 'exists:progres_fisik,id_progres'],
+            'foto_path' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -34,9 +36,10 @@ class UploadDokumenTerminRequest extends FormRequest
         return [
             'jenis_dokumen.required' => 'Jenis dokumen wajib dipilih.',
             'jenis_dokumen.in' => 'Jenis dokumen tidak dikenal. Gunakan: '.implode(', ', array_keys(config('pantera.dokumen_termin_wajib'))).'.',
-            'file_dokumen.required' => 'File dokumen wajib diunggah.',
+            'file_dokumen.required_without' => 'File dokumen wajib diunggah atau pilih foto dari Progres Fisik.',
             'file_dokumen.mimes' => 'Format file dokumen harus berupa PDF, JPG, JPEG, atau PNG.',
             'file_dokumen.max' => 'Ukuran file dokumen maksimal 10 MB.',
+            'id_progres.exists' => 'Laporan progres fisik tidak ditemukan.',
         ];
     }
 }
