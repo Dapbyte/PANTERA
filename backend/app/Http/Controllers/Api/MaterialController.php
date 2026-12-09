@@ -7,6 +7,7 @@ use App\Http\Requests\ApproveMaterialRequest;
 use App\Http\Requests\StoreMaterialRequest;
 use App\Http\Requests\UpdateMaterialRequest;
 use App\Http\Requests\ValidateMaterialRequest;
+use App\Models\Proyek;
 use App\Models\RequestMaterial;
 use App\Models\User;
 use App\Services\MaterialService;
@@ -76,6 +77,11 @@ class MaterialController extends Controller
 
         if (! $user->canAccessProyek($idProyek)) {
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
+        }
+
+        $proyek = Proyek::find($idProyek);
+        if (! $proyek || ! $proyek->isFinanciallyReady()) {
+            return $this->errorResponse('Data keuangan proyek belum dilengkapi oleh Keuangan.', 422);
         }
 
         $material = $this->materialService->create($request->validated(), $user);
