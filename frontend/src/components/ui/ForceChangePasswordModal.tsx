@@ -59,15 +59,15 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/75 p-4 backdrop-blur-sm">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-2xl space-y-5 text-xs"
+        className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-sm"
       >
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#1877F2]">
-            <KeyRound className="h-5 w-5" />
+        <div className="flex items-start gap-3.5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+            <KeyRound className="h-6 w-6" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-gray-900">Atur Kata Sandi Pribadi</h2>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-gray-500">
+            <h2 className="text-lg font-bold text-gray-900 sm:text-xl">Atur Kata Sandi Pribadi</h2>
+            <p className="mt-1 text-xs sm:text-sm leading-relaxed text-gray-500">
               Halo <strong>{user.nama}</strong>, Anda sedang masuk menggunakan kata sandi
               sementara. Demi keamanan akun, buat kata sandi baru sebelum melanjutkan.
             </p>
@@ -93,7 +93,7 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
                   setFieldErrors((prev) => ({ ...prev, password: undefined }));
                 }}
                 placeholder="Minimal 6 karakter"
-                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 pr-10 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 pr-10 focus:border-[#245EDF] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
@@ -119,7 +119,7 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
                 setFieldErrors((prev) => ({ ...prev, confirm: undefined }));
               }}
               placeholder="Ketik ulang kata sandi baru"
-              className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 focus:border-[#1877F2] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 focus:border-[#245EDF] focus:bg-white focus:outline-none"
             />
             <FieldError message={fieldErrors.confirm} />
           </div>
@@ -136,7 +136,7 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-2 rounded-full bg-[#1877F2] px-6 py-2.5 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-full bg-[#245EDF] px-6 py-2.5 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
           >
             {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>Simpan &amp; Lanjutkan</span>
