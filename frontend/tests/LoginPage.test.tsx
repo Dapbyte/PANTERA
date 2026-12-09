@@ -85,4 +85,15 @@ describe('LoginPage', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('Kredensial login tidak valid.');
     });
   });
+
+  it('renders 4 refactored roles without legacy Sekretaris or Admin Lapangan text', () => {
+    render(<LoginPage onLoginSuccess={vi.fn()} />);
+
+    expect(screen.getByText('admin@pantera.id')).toBeInTheDocument();
+    expect(screen.getByText('direktur@pantera.id')).toBeInTheDocument();
+    expect(screen.getByText('keuangan@pantera.id')).toBeInTheDocument();
+    expect(screen.getByText('pm@pantera.id')).toBeInTheDocument();
+    expect(screen.queryByText(/Sekretaris/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Admin Lapangan/i)).not.toBeInTheDocument();
+  });
 });
