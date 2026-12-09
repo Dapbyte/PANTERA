@@ -1,5 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { EarlyWarningCuaca } from '../../types/contracts';
+import { DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { SkeletonWeather } from '../ui';
 import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 
@@ -237,6 +239,7 @@ export const WeatherForecastWidget: React.FC<WeatherForecastWidgetProps> = ({
 }) => {
   const [filterMode, setFilterMode] = useState<WeatherFilterMode>('harian');
   const sliderRef = useRef<HTMLDivElement | null>(null);
+  const isDesktop = useIsDesktop();
 
   const weatherDays = cuaca?.harian ?? [];
   const hourlyToday = cuaca?.per_jam ?? [];
@@ -275,28 +278,37 @@ export const WeatherForecastWidget: React.FC<WeatherForecastWidgetProps> = ({
             aria-label="Filter rentang prakiraan cuaca"
             className="inline-flex rounded-full border border-gray-200 bg-slate-50 p-1"
           >
-            <button
-              type="button"
-              onClick={() => setFilterMode('harian')}
-              aria-pressed={filterMode === 'harian'}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filterMode === 'harian'
-                  ? 'bg-[#245EDF] text-white shadow-sm'
-                  : 'text-gray-700 hover:text-gray-900'
-                }`}
-            >
-              Per Hari
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('jam')}
-              aria-pressed={filterMode === 'jam'}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filterMode === 'jam'
-                  ? 'bg-[#245EDF] text-white shadow-sm'
-                  : 'text-gray-700 hover:text-gray-900'
-                }`}
-            >
-              Per Jam
-            </button>
+            {(['harian', 'jam'] as const).map((mode) => {
+              const active = filterMode === mode;
+              const labelText = mode === 'harian' ? 'Per Hari' : 'Per Jam';
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setFilterMode(mode)}
+                  aria-pressed={active}
+                  className={`relative rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    active ? 'text-white' : 'text-gray-700 hover:text-gray-900'
+                  }`}
+                >
+                  {active &&
+                    (isDesktop ? (
+                      <motion.span
+                        layoutId="weather-filter-pill"
+                        transition={DESKTOP_SPRING}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-[#245EDF] shadow-sm"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full bg-[#245EDF] shadow-sm"
+                      />
+                    ))}
+                  <span className="relative z-10">{labelText}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
