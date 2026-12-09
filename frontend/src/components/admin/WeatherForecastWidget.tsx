@@ -1,176 +1,405 @@
-import React from 'react';
-import { useQuery } from '@tanstack/react-query';
+import React, { useId, useRef, useState } from 'react';
+import type { EarlyWarningCuaca } from '../../types/contracts';
 import { SkeletonWeather } from '../ui';
-import { Cloud, CloudRain, CloudSun, Droplets, MapPin, Sun } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 
-interface WeatherDay {
-  date: string;
-  tempMax: number;
-  humidity: number;
-  code: number;
+interface WeatherForecastWidgetProps {
+  cuaca?: EarlyWarningCuaca | null;
+  lokasi?: string | null;
+  loading?: boolean;
 }
 
-const WEATHER_CACHE_KEY = 'pantera_weather_cache_v1';
-const WEATHER_TTL_MS = 30 * 60 * 1000;
+type WeatherFilterMode = 'harian' | 'jam';
+type WeatherSeverity = 'sunny' | 'partly-cloudy' | 'cloudy' | 'rain' | 'storm';
 
-function describeWeather(code: number): { label: string; isRainy: boolean } {
-  if (code >= 80) return { label: 'Hujan Lebat', isRainy: true };
-  if (code >= 51) return { label: 'Hujan Ringan', isRainy: true };
-  if (code >= 3) return { label: 'Berawan', isRainy: false };
-  if (code === 2) return { label: 'Cerah Berawan', isRainy: false };
-  return { label: 'Cerah', isRainy: false };
+function classifyWeather(
+  code: number,
+  precipMm = 0
+): { label: string; severity: WeatherSeverity } {
+  if (precipMm >= 20 || code >= 80) {
+    return { label: 'Hujan Lebat', severity: 'storm' };
+  }
+  if (precipMm >= 5 || code >= 51) {
+    return { label: 'Hujan Ringan', severity: 'rain' };
+  }
+  if (code >= 3) {
+    return { label: 'Berawan', severity: 'cloudy' };
+  }
+  if (code === 2) {
+    return { label: 'Cerah Berawan', severity: 'partly-cloudy' };
+  }
+  return { label: 'Cerah', severity: 'sunny' };
 }
 
-function formatDayShortId(isoDate: string, idx: number): { dayName: string; shortDate: string } {
+function formatDayLabelId(isoDate: string, idx: number): {
+  dayName: string;
+  shortDate: string;
+  topTag: string;
+} {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate);
   const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(isoDate);
-  const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
   const fullDayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const dayName = idx === 0 ? 'Hari Ini' : dayNames[d.getDay()] ?? '';
-  const fullDay = idx === 0 ? `Hari Ini (${fullDayNames[d.getDay()]})` : fullDayNames[d.getDay()];
-  return {
-    dayName: idx === 0 ? fullDay : dayName,
-    shortDate: `${d.getDate()} ${monthNames[d.getMonth()]}`,
-  };
+  const monthNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
+  const dayName = fullDayNames[d.getDay()] ?? 'Hari';
+  const shortDate = `${d.getDate()} ${monthNames[d.getMonth()] ?? ''}`;
+  const topTag = idx === 0 ? `Hari Ini • ${shortDate}` : shortDate;
+
+  return { dayName, shortDate, topTag };
 }
 
-async function fetchWeatherWithCache(): Promise<{ days: WeatherDay[]; offline: boolean }> {
-  try {
-    const raw = localStorage.getItem(WEATHER_CACHE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { ts: number; days: WeatherDay[] };
-      if (Array.isArray(parsed.days) && Date.now() - parsed.ts < WEATHER_TTL_MS) {
-        return { days: parsed.days, offline: false };
-      }
-    }
-  } catch {
-    // Abaikan cache rusak
+function getCardTheme(severity: WeatherSeverity): {
+  peekBg: string;
+  cardBg: string;
+} {
+  switch (severity) {
+    case 'sunny':
+    case 'partly-cloudy':
+      return {
+        peekBg: 'bg-[#3B82F6]',
+        cardBg: 'bg-gradient-to-b from-[#49A5FA] via-[#3182F6] to-[#245EDF]',
+      };
+    case 'cloudy':
+    case 'rain':
+      return {
+        peekBg: 'bg-[#2563EB]',
+        cardBg: 'bg-gradient-to-b from-[#245EDF] via-[#1B4EC4] to-[#133B96]',
+      };
+    case 'storm':
+      return {
+        peekBg: 'bg-[#1D5B9B]',
+        cardBg: 'bg-gradient-to-b from-[#1A518B] via-[#133E6D] to-[#0D2B4E]',
+      };
   }
-
-  try {
-    const resp = await fetch(
-      'https://api.open-meteo.com/v1/forecast?latitude=-7.2575&longitude=112.7521&daily=weathercode,temperature_2m_max,relative_humidity_2m_mean&timezone=Asia%2FJakarta'
-    );
-    if (!resp.ok) throw new Error('Weather unavailable');
-    const json = await resp.json();
-    const days: WeatherDay[] = (json.daily.time as string[]).map((d, i) => ({
-      date: d,
-      tempMax: Math.round(json.daily.temperature_2m_max?.[i] ?? 30),
-      humidity: Math.round(json.daily.relative_humidity_2m_mean?.[i] ?? 75),
-      code: Number(json.daily.weathercode?.[i] ?? 0),
-    }));
-    localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ ts: Date.now(), days }));
-    return { days, offline: false };
-  } catch {
-    return { days: [], offline: true };
-  }
 }
 
-function renderWeatherIcon(code: number, sizeClass = 'w-5 h-5') {
-  if (code >= 51) return <CloudRain className={`${sizeClass} text-[#1877F2]`} />;
-  if (code >= 2) return <CloudSun className={`${sizeClass} text-amber-500`} />;
-  if (code === 0 || code === 1) return <Sun className={`${sizeClass} text-amber-500`} />;
-  return <Cloud className={`${sizeClass} text-slate-400`} />;
-}
-
-/**
- * Widget prakiraan cuaca 7 hari responsif (scroll horizontal di mobile, grid 7 kolom di desktop).
- */
-export const WeatherForecastWidget: React.FC = () => {
-  const { data: weatherResult, isLoading: loadingWeather } = useQuery({
-    queryKey: ['weather', 'forecast'],
-    queryFn: fetchWeatherWithCache,
-    staleTime: WEATHER_TTL_MS,
-  });
-
-  const weatherDays = weatherResult?.days ?? [];
-  const todayWeather = weatherDays[0];
+const WeatherArtwork: React.FC<{ severity: WeatherSeverity }> = ({ severity }) => {
+  const uid = useId().replace(/:/g, '');
+  const cloudGradId = `cloud-${uid}`;
+  const sunGradId = `sun-${uid}`;
+  const boltGradId = `bolt-${uid}`;
 
   return (
-    <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
-        <div>
-          <h3 className="text-sm font-bold text-gray-900">Prakiraan Cuaca Lokasi Proyek</h3>
-          <p className="flex items-center gap-1 text-[11px] text-gray-400">
-            <MapPin className="h-3 w-3 text-[#1877F2]" />
-            <span>Referensi Lapangan 7 Hari (Open-Meteo Cached)</span>
-          </p>
+    <svg
+      viewBox="0 0 120 88"
+      className="h-20 w-28 drop-shadow-[0_10px_14px_rgba(15,23,42,0.22)]"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={cloudGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.98" />
+          <stop offset="100%" stopColor="#DCEBFF" stopOpacity="0.78" />
+        </linearGradient>
+        <linearGradient id={sunGradId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#FFE14D" />
+          <stop offset="100%" stopColor="#FF8A00" />
+        </linearGradient>
+        <linearGradient id={boltGradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#93C5FD" stopOpacity="0.45" />
+        </linearGradient>
+      </defs>
+
+      {(severity === 'sunny' || severity === 'partly-cloudy') && (
+        <circle
+          cx={severity === 'sunny' ? 60 : 79}
+          cy={severity === 'sunny' ? 42 : 28}
+          r={severity === 'sunny' ? 22 : 15}
+          fill={`url(#${sunGradId})`}
+        />
+      )}
+
+      {severity !== 'sunny' && (
+        <path
+          d="M36 62h47a15 15 0 0 0 1.4-29.9A20 20 0 0 0 46 28a17 17 0 0 0-10 34Z"
+          fill={`url(#${cloudGradId})`}
+        />
+      )}
+
+      {severity === 'rain' && (
+        <g stroke="#DCEBFF" strokeWidth="4.2" strokeLinecap="round" opacity="0.9">
+          <line x1="42" y1="68" x2="42" y2="78" />
+          <line x1="54" y1="68" x2="54" y2="83" />
+          <line x1="66" y1="68" x2="66" y2="75" />
+          <line x1="78" y1="68" x2="78" y2="81" />
+        </g>
+      )}
+
+      {severity === 'storm' && (
+        <polygon
+          points="62,56 50,72 60,72 56,85 73,66 62,66"
+          fill={`url(#${boltGradId})`}
+        />
+      )}
+    </svg>
+  );
+};
+
+interface StackedWeatherCardProps {
+  temperature: number;
+  primaryLabel: string;
+  humidity: number;
+  precipMm: number;
+  kodeCuaca: number;
+  compact?: boolean;
+}
+
+const StackedWeatherCard: React.FC<StackedWeatherCardProps> = ({
+  temperature,
+  primaryLabel,
+  humidity,
+  precipMm,
+  kodeCuaca,
+  compact = false,
+}) => {
+  const { label, severity } = classifyWeather(kodeCuaca, precipMm);
+  const theme = getCardTheme(severity);
+
+  return (
+    <div
+      className={`pointer-events-none select-none relative flex flex-col justify-between overflow-hidden text-white shadow-[0_12px_22px_-10px_rgba(36,94,223,0.42)] ${theme.cardBg} ${compact
+          ? 'h-[214px] w-full rounded-[22px] px-2.5 py-3.5'
+          : 'h-[238px] w-[172px] rounded-[26px] px-3.5 py-4'
+        }`}
+    >
+      <div
+        aria-hidden="true"
+        className="absolute -bottom-24 left-1/2 h-52 w-52 -translate-x-1/2 rounded-full bg-white/[0.06]"
+      />
+
+      <div className="relative truncate text-center text-[10px] font-medium text-white/80">
+        {label}
+      </div>
+
+      <div className="relative flex flex-col items-center text-center">
+        <div className={compact ? 'scale-75 -my-2' : 'scale-90 -my-1'}>
+          <WeatherArtwork severity={severity} />
+        </div>
+        <div
+          className={`font-extrabold leading-none tracking-tight text-white ${compact ? 'text-[34px]' : 'text-[40px]'
+            }`}
+        >
+          {temperature}°
+        </div>
+        <div
+          className={`mt-1 font-semibold tracking-tight text-white/95 ${compact ? 'text-xs' : 'text-sm'
+            }`}
+        >
+          {primaryLabel}
         </div>
       </div>
 
-      {loadingWeather ? (
-        <SkeletonWeather />
-      ) : weatherResult?.offline || weatherDays.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-gray-600">
-          Prakiraan cuaca sedang tidak tersedia (offline) — Anda tetap dapat melanjutkan pelaporan lapangan.
+      <div className="relative grid grid-cols-2 gap-1 pt-1 text-center">
+        <div>
+          <div className="text-[9px] font-medium text-white/75">Kelembapan</div>
+          <div className="mt-0.5 leading-none text-white">
+            <span className={compact ? 'text-sm font-bold' : 'text-base font-bold'}>
+              {humidity}
+            </span>
+            <span className="ml-0.5 text-[10px] font-medium text-white/85">%</span>
+          </div>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {todayWeather && (
-            <div className="flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#1877F2] to-sky-500 p-4 text-white shadow-md sm:flex-row sm:items-center sm:p-5">
-              <div className="flex items-center gap-4">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/95 shadow-sm">
-                  {renderWeatherIcon(todayWeather.code, 'h-7 w-7')}
-                </div>
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-white/80">
-                    {formatDayShortId(todayWeather.date, 0).dayName} •{' '}
-                    {formatDayShortId(todayWeather.date, 0).shortDate}
-                  </div>
-                  <div className="text-lg font-bold">
-                    {describeWeather(todayWeather.code).label}
-                  </div>
-                </div>
-              </div>
+        <div>
+          <div className="text-[9px] font-medium text-white/75">Hujan</div>
+          <div className="mt-0.5 leading-none text-white">
+            <span className={compact ? 'text-sm font-bold' : 'text-base font-bold'}>
+              {precipMm}
+            </span>
+            <span className="ml-0.5 text-[10px] font-medium text-white/85">mm</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
-              <div className="flex items-center gap-6">
-                <div>
-                  <div className="text-[10px] uppercase text-white/75">Suhu Maks</div>
-                  <div className="font-mono text-2xl font-black">{todayWeather.tempMax}°C</div>
-                </div>
-                <div className="border-l border-white/25 pl-5">
-                  <div className="text-[10px] uppercase text-white/75">Kelembapan</div>
-                  <div className="flex items-center gap-1 font-mono text-lg font-bold">
-                    <Droplets className="h-4 w-4 text-sky-100" />
-                    <span>{todayWeather.humidity}%</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+/**
+ * Widget informasi prakiraan cuaca berbasis data Open-Meteo backend.
+ * Kartu cuaca bersifat non-klik (hanya baca); pengguna dapat mengganti filter Per Hari / Per Jam dan menggeser slider.
+ */
+export const WeatherForecastWidget: React.FC<WeatherForecastWidgetProps> = ({
+  cuaca = null,
+  lokasi = null,
+  loading = false,
+}) => {
+  const [filterMode, setFilterMode] = useState<WeatherFilterMode>('harian');
+  const sliderRef = useRef<HTMLDivElement | null>(null);
 
-          <div className="flex gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-7 sm:overflow-visible">
+  const weatherDays = cuaca?.harian ?? [];
+  const hourlyToday = cuaca?.per_jam ?? [];
+  const isAvailable = Boolean(cuaca?.tersedia) && weatherDays.length > 0;
+
+  const slideBy = (direction: -1 | 1) => {
+    const el = sliderRef.current;
+    if (!el) return;
+    const distance = Math.max(240, Math.round(el.clientWidth * 0.75));
+    if (typeof el.scrollBy === 'function') {
+      el.scrollBy({ left: direction * distance, behavior: 'smooth' });
+    } else {
+      el.scrollLeft += direction * distance;
+    }
+  };
+
+  return (
+    <section
+      aria-label="Prakiraan Cuaca Lokasi Proyek"
+      className="space-y-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5"
+    >
+      <div className="flex flex-col gap-3 border-b border-gray-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="text-base font-bold text-gray-900">Prakiraan Cuaca Lokasi Proyek</h3>
+          <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-gray-600">
+            <MapPin className="h-4 w-4 shrink-0 text-[#245EDF]" />
+            <span>
+              {lokasi ? lokasi : 'Lokasi proyek'}
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+          <div
+            role="group"
+            aria-label="Filter rentang prakiraan cuaca"
+            className="inline-flex rounded-full border border-gray-200 bg-slate-50 p-1"
+          >
+            <button
+              type="button"
+              onClick={() => setFilterMode('harian')}
+              aria-pressed={filterMode === 'harian'}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filterMode === 'harian'
+                  ? 'bg-[#245EDF] text-white shadow-sm'
+                  : 'text-gray-700 hover:text-gray-900'
+                }`}
+            >
+              Per Hari
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterMode('jam')}
+              aria-pressed={filterMode === 'jam'}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filterMode === 'jam'
+                  ? 'bg-[#245EDF] text-white shadow-sm'
+                  : 'text-gray-700 hover:text-gray-900'
+                }`}
+            >
+              Per Jam
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {loading ? (
+        <SkeletonWeather />
+      ) : !isAvailable ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-gray-700">
+          Prakiraan cuaca sedang tidak tersedia (offline) — Anda tetap dapat melanjutkan
+          pelaporan lapangan.
+        </div>
+      ) : filterMode === 'harian' ? (
+        <div className="relative flex items-center">
+          <button
+            type="button"
+            aria-label="Geser prakiraan cuaca ke kiri"
+            onClick={() => slideBy(-1)}
+            className="absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-700 shadow-md backdrop-blur-sm transition hover:border-[#245EDF] hover:text-[#245EDF] lg:hidden"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <div
+            ref={sliderRef}
+            data-testid="weather-cards-slider"
+            className="mx-auto flex w-full snap-x snap-mandatory gap-3.5 overflow-x-auto px-12 pb-2 scroll-smooth lg:grid lg:grid-cols-7 lg:gap-2.5 lg:overflow-visible lg:px-0 lg:pb-0"
+          >
             {weatherDays.map((w, idx) => {
-              const { dayName, shortDate } = formatDayShortId(w.date, idx);
-              const info = describeWeather(w.code);
+              const { dayName } = formatDayLabelId(w.tanggal, idx);
               return (
                 <div
-                  key={w.date}
-                  className={`flex min-w-[92px] flex-col items-center justify-between gap-1.5 rounded-2xl border p-3 text-center sm:min-w-0 ${
-                    idx === 0
-                      ? 'border-blue-200 bg-blue-50/70'
-                      : 'border-gray-100 bg-slate-50/70'
-                  }`}
+                  key={w.tanggal}
+                  className="w-[172px] shrink-0 snap-center sm:snap-start lg:w-full"
                 >
-                  <div>
-                    <div className="text-xs font-bold text-gray-800">
-                      {idx === 0 ? 'Hari Ini' : dayName}
-                    </div>
-                    <div className="text-[10px] text-gray-400">{shortDate}</div>
-                  </div>
-                  {renderWeatherIcon(w.code, 'h-5 w-5')}
-                  <div className="text-[10px] font-medium text-gray-600">{info.label}</div>
-                  <div className="font-mono text-xs font-extrabold text-gray-900">
-                    {w.tempMax}°C
-                  </div>
-                  <div className="font-mono text-[10px] text-gray-400">{w.humidity}%</div>
+                  <StackedWeatherCard
+                    compact
+                    temperature={w.suhu_maks}
+                    primaryLabel={idx === 0 ? 'Hari Ini' : dayName}
+                    humidity={w.kelembapan}
+                    precipMm={w.presipitasi_mm}
+                    kodeCuaca={w.kode_cuaca}
+                  />
                 </div>
               );
             })}
           </div>
+
+          <button
+            type="button"
+            aria-label="Geser prakiraan cuaca ke kanan"
+            onClick={() => slideBy(1)}
+            className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-700 shadow-md backdrop-blur-sm transition hover:border-[#245EDF] hover:text-[#245EDF] lg:hidden"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      ) : hourlyToday.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-gray-700">
+          Prakiraan per jam untuk hari ini belum tersedia.
+        </div>
+      ) : (
+        <div className="relative flex items-center">
+          <button
+            type="button"
+            aria-label="Geser prakiraan cuaca ke kiri"
+            onClick={() => slideBy(-1)}
+            className="absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-700 shadow-md backdrop-blur-sm transition hover:border-[#245EDF] hover:text-[#245EDF] lg:-left-4"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <div
+            ref={sliderRef}
+            data-testid="weather-cards-slider"
+            className="mx-auto flex w-full snap-x snap-mandatory gap-3.5 overflow-x-auto px-12 pb-2 scroll-smooth lg:gap-2.5 lg:px-0"
+          >
+            {hourlyToday.map((slot) => (
+              <div
+                key={slot.waktu}
+                className="w-[172px] shrink-0 snap-center sm:snap-start lg:w-[calc((100%-3.75rem)/7)]"
+              >
+                <StackedWeatherCard
+                  compact
+                  temperature={slot.suhu}
+                  primaryLabel={slot.jam}
+                  humidity={slot.kelembapan}
+                  precipMm={slot.presipitasi_mm}
+                  kodeCuaca={slot.kode_cuaca}
+                />
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Geser prakiraan cuaca ke kanan"
+            onClick={() => slideBy(1)}
+            className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-gray-200 bg-white/95 text-gray-700 shadow-md backdrop-blur-sm transition hover:border-[#245EDF] hover:text-[#245EDF] lg:-right-4"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       )}
-    </div>
+    </section>
   );
 };
