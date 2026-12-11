@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { materialService, type RequestMaterial } from '../../services';
 import { extractApiError } from '../../lib/api';
-import { formatRupiah, formatTanggal } from '../../lib/formatters';
+import { formatRupiah, formatSatuan, formatTanggal } from '../../lib/formatters';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import { BackButton, FieldError, MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
@@ -186,7 +186,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
                 subtitle={
                   <span className="inline-flex items-center gap-1.5">
                     <Package className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                    <span>Volume: {item.volume} {item.satuan}</span>
+                    <span>Volume: {item.volume} {formatSatuan(item.satuan)}</span>
                   </span>
                 }
                 meta={
@@ -241,7 +241,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
                       {item.nama_material}
                     </td>
                     <td className="py-3 px-4 font-semibold text-gray-700">
-                      {item.volume} {item.satuan}
+                      {item.volume} {formatSatuan(item.satuan)}
                     </td>
                     <td className="py-3 px-4">
                       {item.ketersediaan_vendor ? (
