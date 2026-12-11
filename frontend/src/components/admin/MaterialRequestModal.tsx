@@ -6,6 +6,7 @@ import {
   type SifatPengajuan,
 } from '../../services';
 import { extractApiError } from '../../lib/api';
+import { formatSatuan } from '../../lib/formatters';
 import {
   CustomSelect,
   FieldError,
@@ -77,7 +78,7 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
       return initialRequest.item_material.map((it) => ({
         nama_material: it.nama_material,
         volume: Number(it.volume),
-        satuan: it.satuan,
+        satuan: formatSatuan(it.satuan),
       }));
     }
     return [{ ...DEFAULT_ITEM }];
