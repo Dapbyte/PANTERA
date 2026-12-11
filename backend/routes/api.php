@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\ProgressController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\TerminController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\VendorController;
 use Illuminate\Support\Facades\Route;
 
 // Health Check Endpoint
@@ -127,6 +128,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/mitra-bank', [MitraBankController::class, 'store']);
         Route::patch('/mitra-bank/{id_bank}', [MitraBankController::class, 'update'])->whereNumber('id_bank');
         Route::delete('/mitra-bank/{id_bank}', [MitraBankController::class, 'destroy'])->whereNumber('id_bank');
+        Route::post('/vendors', [VendorController::class, 'store']);
     });
 
     // Portofolio early warning & kredit bank: Direktur & Keuangan
@@ -134,6 +136,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/early-warning', [EarlyWarningController::class, 'index']);
         Route::get('/bank-credits', [BankCreditController::class, 'index']);
         Route::get('/mitra-bank', [MitraBankController::class, 'index']);
+        Route::get('/vendors', [VendorController::class, 'index']);
         Route::get('/projects/{id_proyek}/performance-report', [BankCreditController::class, 'performanceReport'])
             ->whereNumber('id_proyek');
     });

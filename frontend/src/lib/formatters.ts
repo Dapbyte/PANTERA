@@ -55,3 +55,13 @@ export function parseRibuan(input: string): number {
   const num = Number(digits);
   return Number.isFinite(num) ? num : 0;
 }
+
+/**
+ * Normalisasi tampilan satuan agar m3/m2 selalu tampil dengan superscript (m³/m²).
+ */
+export function formatSatuan(satuan: string | null | undefined): string {
+  if (!satuan) return '';
+  return satuan
+    .replace(/\bm3\b/gi, 'm³')
+    .replace(/\bm2\b/gi, 'm²');
+}

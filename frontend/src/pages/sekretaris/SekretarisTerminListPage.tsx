@@ -165,7 +165,7 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
             <div
               role="tablist"
               aria-label="Filter status pemantauan proyek"
-              className="-mb-px flex items-center gap-5 overflow-x-auto px-1"
+              className="-mb-px flex items-center gap-4 overflow-x-auto overflow-y-hidden px-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-5"
             >
               {(['Semua', 'Menunggu Keuangan', 'Aman', 'Waspada', 'Kritis'] as const).map((st) => {
                 const isActive = selectedStatus === st;
@@ -175,7 +175,7 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                     type="button"
                     role="tab"
                     aria-selected={isActive}
-                    whileHover={isDesktop ? { y: -1 } : undefined}
+                    whileHover={isDesktop ? { scale: 1.02 } : undefined}
                     whileTap={isDesktop ? { scale: 0.96 } : undefined}
                     transition={DESKTOP_BUTTON_SPRING}
                     onClick={() => setSelectedStatus(st)}
