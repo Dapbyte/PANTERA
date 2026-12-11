@@ -13,6 +13,7 @@ use App\Services\ProjectService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProjectController extends Controller
 {
@@ -158,6 +159,42 @@ class ProjectController extends Controller
         $updated = $this->projectService->assignPm($proyek, $newPm);
 
         return $this->successResponse($updated, 'Kepemilikan proyek berhasil dialihkan ke Project Manager baru.');
+    }
+
+    /**
+     * Mengalihkan seluruh proyek milik satu Project Manager ke Project Manager lain.
+     */
+    public function assignAllPm(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'from_pm_id' => ['required', 'integer', 'exists:pengguna,id_pengguna'],
+            'to_pm_id' => ['required', 'integer', 'exists:pengguna,id_pengguna', 'different:from_pm_id'],
+        ], [
+            'from_pm_id.required' => 'Project Manager asal wajib dipilih.',
+            'to_pm_id.required' => 'Project Manager pengganti wajib dipilih.',
+            'to_pm_id.different' => 'Project Manager pengganti harus berbeda dari Project Manager asal.',
+        ]);
+
+        $newPm = User::findOrFail((int) $validated['to_pm_id']);
+        if (! $newPm->isProjectManager() || ! $newPm->status_aktif) {
+            return $this->errorResponse('Project Manager pengganti harus akun ProjectManager yang aktif.', 422);
+        }
+
+        $projects = Proyek::where('id_pembuat', (int) $validated['from_pm_id'])->get();
+        if ($projects->isEmpty()) {
+            return $this->errorResponse('Tidak ada proyek yang dipegang oleh Project Manager asal.', 422);
+        }
+
+        DB::transaction(function () use ($projects, $newPm): void {
+            foreach ($projects as $proyek) {
+                $this->projectService->assignPm($proyek, $newPm);
+            }
+        });
+
+        return $this->successResponse(
+            ['count' => $projects->count()],
+            "Sebanyak {$projects->count()} proyek berhasil dialihkan ke {$newPm->nama}."
+        );
     }
 
     /**
