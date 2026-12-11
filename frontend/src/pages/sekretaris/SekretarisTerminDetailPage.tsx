@@ -45,6 +45,7 @@ import {
   CheckCircle2,
   Eye,
   FileCheck2,
+  Lock,
   Phone,
   Plus,
   RotateCcw,
@@ -435,6 +436,23 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
     return Array.from(map.values()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   })();
 
+  const renderLockedKeuanganCard = (title: string, description: string) => (
+    <div className="flex min-h-[44vh] flex-col items-center justify-center px-4 py-12 text-center">
+      <Lock className="mb-4 h-16 w-16 text-slate-400" strokeWidth={1.75} />
+      <h3 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">{title}</h3>
+      <p className="mt-2 max-w-md text-xs leading-relaxed text-slate-500 sm:text-sm">
+        {description}
+      </p>
+      <button
+        type="button"
+        onClick={() => setActiveTab('keuangan')}
+        className="mt-6 inline-flex min-h-[46px] w-full max-w-xs items-center justify-center rounded-full bg-[#245EDF] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 sm:w-auto"
+      >
+        <span>Lengkapi Keuangan Sekarang</span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -503,7 +521,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           role="tablist"
           aria-label="Navigasi fitur pemantauan proyek"
           data-tour="keuangan-detail-tabs"
-          className="-mb-px flex items-center gap-6 overflow-x-auto px-1"
+          className="-mb-px flex items-center gap-6 overflow-x-auto overflow-y-hidden px-1 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {(
             [
@@ -543,7 +561,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           data-tour="keuangan-form"
           onSubmit={handleSaveFinance}
           noValidate
-          className="space-y-5 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
+          className="space-y-5 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
             <div>
@@ -759,7 +777,8 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
       )}
 
       {/* TAB 1: PERINGATAN DINI */}
-      {activeTab === 'peringatan' && ew && (
+      {activeTab === 'peringatan' && (
+        siapKeuangan && ew ? (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <DownloadPerformanceReportButton
@@ -951,17 +970,31 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             </div>
           </div>
         </div>
+        ) : (
+          renderLockedKeuanganCard(
+            'Peringatan Dini Terkunci',
+            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka analisis peringatan dini dan Kurva S.'
+          )
+        )
       )}
 
       {/* TAB 2: PROGRES FISIK & KENDALA LAPANGAN (2.1 / A4) */}
       {activeTab === 'monitoring' && (
-        <div data-tour="keuangan-progres-kendala">
-          <ProjectMonitoringPanel proyekId={proyekId} />
-        </div>
+        siapKeuangan ? (
+          <div data-tour="keuangan-progres-kendala">
+            <ProjectMonitoringPanel proyekId={proyekId} />
+          </div>
+        ) : (
+          renderLockedKeuanganCard(
+            'Progres & Kendala Terkunci',
+            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka pemantauan progres fisik dan kendala lapangan.'
+          )
+        )
       )}
 
       {/* TAB 3: BERKAS CHECKLIST (Preview Inline + Verifikasi oleh Keuangan) */} 
-      {activeTab === 'berkas' && checklist && (
+      {activeTab === 'berkas' && (
+        checklist ? (
         <div
           data-tour="keuangan-berkas-checklist"
           className="space-y-5">
@@ -1246,11 +1279,18 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             </div>
           </div>
         </div>
+        ) : (
+          renderLockedKeuanganCard(
+            'Berkas Checklist Terkunci',
+            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka verifikasi berkas checklist.'
+          )
+        )
       )}
 
       {/* TAB 3: PENAGIHAN & SP2D */}
       
-{activeTab === 'penagihan' && selectedTermin && (
+{activeTab === 'penagihan' && (
+  selectedTermin ? (
   <div
     data-tour="keuangan-penagihan-sp2d"
     className="space-y-6 rounded-2xl border border-gray-100 bg-white p-6 text-xs shadow-sm sm:p-8">
@@ -1467,6 +1507,12 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             </div>
           )}
         </div>
+        ) : (
+          renderLockedKeuanganCard(
+            'Penagihan & SP2D Terkunci',
+            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka proses penagihan dan pencairan SP2D.'
+          )
+        )
       )}
       {previewDoc && (
         <DocumentPreviewModal
