@@ -845,9 +845,9 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
             </p>
           </div>
         </div>
-
         {allowCreate && (
           <button
+            data-tour="arsip-catat-baru"
             type="button"
             onClick={() => {
               setCreateError(null);
@@ -864,6 +864,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
           </button>
         )}
       </div>
+
 
       {/* White Search Bar + Filter Icon Button */}
       <div className="space-y-2.5">
@@ -1402,8 +1403,13 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       {/* ===================================================================== */}
       {/* TAMPILAN DESKTOP: Carousel Folder + Tabel Berkas Mudah Dibaca         */}
       {/* ===================================================================== */}
-      <div className="hidden space-y-6 md:block">
-        <section aria-roledescription="carousel" aria-label="Folder proyek" className="space-y-3">
+      <div className="hidden space-y-6 md:block"> 
+        <section
+          data-tour="arsip-folder-proyek"
+          aria-roledescription="carousel"
+          aria-label="Folder proyek"
+          className="space-y-3"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <h2 className="text-base font-bold text-slate-900">Folder</h2>
@@ -2171,16 +2177,18 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
           onClick={() => setIsCreateOpen(false)}
+        >     
+        <form
+          data-tour="arsip-form-baru"
+          onSubmit={handleCreateArchive}
+          noValidate
+          onClick={(e) => e.stopPropagation()}
+          className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:rounded-3xl sm:p-8"
         >
-          <form
-            onSubmit={handleCreateArchive}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:rounded-3xl sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-              <h3 className="text-lg font-bold text-gray-900 sm:text-xl">Catat Arsip Baru</h3>
+              <h3 className="text-lg font-bold text-gray-900 sm:text-xl">Catat Arsip Baru</h3> 
               <button
+                data-tour="arsip-tutup-form"
                 type="button"
                 aria-label="Tutup form arsip"
                 onClick={() => setIsCreateOpen(false)}

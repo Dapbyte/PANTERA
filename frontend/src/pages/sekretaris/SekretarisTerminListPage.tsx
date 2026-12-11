@@ -270,9 +270,11 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                       {filteredList.map((item) => (
                         <tr
                           key={item.id_proyek}
+                          data-tour="keuangan-buka-proyek"
                           onClick={() => onSelectProyek(item.id_proyek)}
                           className="group cursor-pointer"
                         >
+
                           <td className="py-3.5 px-4 pl-6 font-mono font-bold text-[#245EDF]">
                             {item.kode_proyek}
                           </td>
