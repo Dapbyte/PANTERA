@@ -18,7 +18,7 @@ import {
   type TerminListItem,
 } from '../../services';
 import { extractApiError } from '../../lib/api';
-import { formatTanggal } from '../../lib/formatters';
+import { formatSatuan, formatTanggal } from '../../lib/formatters';
 import { validateDocumentFile, validateImageFiles } from '../../lib/fileValidation';
 import { EarlyWarningStatusBanner } from '../../components/common/EarlyWarningVisuals';
 import { MaterialRequestModal } from '../../components/admin/MaterialRequestModal';
@@ -1118,7 +1118,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                       >
                         {it.nama_material} —{' '}
                         <strong className="text-[#245EDF]">
-                          {it.volume} {it.satuan}
+                          {it.volume} {formatSatuan(it.satuan)}
                         </strong>
                       </span>
                     ))}
