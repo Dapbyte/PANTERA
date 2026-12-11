@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { AnimatePresence, motion } from 'motion/react';
 import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,8 +14,8 @@ import {
 } from '../../services';
 import { AssignPmModal, type AssignPmTarget } from '../../components/common/AssignPmModal';
 import { getProjectStatusProps } from '../../lib/statusMaps';
-import { extractApiError } from '../../lib/api';
-import { validatePhoneContact } from '../../lib/fileValidation';
+import { applyServerErrorsToForm, extractApiError } from '../../lib/api';
+import { userFormSchema, type UserFormValues } from '../../lib/validationSchemas';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
@@ -82,16 +84,27 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [nama, setNama] = useState('');
-  const [email, setEmail] = useState('');
-  const [peran, setPeran] = useState<UserRole>('ProjectManager');
-  const [lokasiTugas, setLokasiTugas] = useState('');
-  const [divisi, setDivisi] = useState('');
-  const [nomorKontak, setNomorKontak] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ nama?: string; email?: string; nomorKontak?: string }>({});
   const [deleteBlockedModal, setDeleteBlockedModal] = useState<{ user: User; reason: string } | null>(null);
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<UserFormValues>({
+    resolver: zodResolver(userFormSchema),
+    defaultValues: {
+      nama: '',
+      email: '',
+      peran: 'ProjectManager',
+      divisi: '',
+      lokasi_tugas: '',
+      nomor_kontak: '',
+    },
+  });
 
   const [createdCredential, setCreatedCredential] = useState<CreateUserResponseData | null>(null);
   const [copiedCred, setCopiedCred] = useState(false);
@@ -150,26 +163,28 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
   const openCreateModal = () => {
     setEditingUser(null);
-    setNama('');
-    setEmail('');
-    setPeran('ProjectManager');
-    setLokasiTugas('');
-    setDivisi('');
-    setNomorKontak('');
-    setFieldErrors({});
+    reset({
+      nama: '',
+      email: '',
+      peran: 'ProjectManager',
+      divisi: '',
+      lokasi_tugas: '',
+      nomor_kontak: '',
+    });
     setFormError(null);
     setIsModalOpen(true);
   };
 
   const openEditModal = (u: User) => {
     setEditingUser(u);
-    setNama(u.nama);
-    setEmail(u.email);
-    setPeran(u.peran);
-    setLokasiTugas(u.lokasi_tugas || '');
-    setDivisi(u.divisi || '');
-    setNomorKontak(u.nomor_kontak || '');
-    setFieldErrors({});
+    reset({
+      nama: u.nama,
+      email: u.email,
+      peran: u.peran,
+      divisi: u.divisi || '',
+      lokasi_tugas: u.lokasi_tugas || '',
+      nomor_kontak: u.nomor_kontak || '',
+    });
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -227,44 +242,29 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs: { nama?: string; email?: string; nomorKontak?: string } = {};
-    if (!nama.trim()) errs.nama = 'Nama lengkap wajib diisi.';
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errs.email = 'Masukkan alamat email yang valid.';
-    }
-    const phoneErr = validatePhoneContact(nomorKontak);
-    if (phoneErr) errs.nomorKontak = phoneErr;
-    if (errs.nama || errs.email || errs.nomorKontak) {
-      setFieldErrors(errs);
-      return;
-    }
-
-    setFieldErrors({});
+  const onSubmitUser = async (values: UserFormValues) => {
     setFormError(null);
-    setSubmitting(true);
 
     try {
       if (editingUser) {
         await userService.updateUser(editingUser.id_pengguna, {
-          nama: nama.trim(),
-          email: email.trim(),
-          peran,
-          divisi: divisi.trim() || null,
-          lokasi_tugas: lokasiTugas.trim() || null,
-          nomor_kontak: nomorKontak.trim() || null,
+          nama: values.nama.trim(),
+          email: values.email.trim(),
+          peran: values.peran,
+          divisi: values.divisi?.trim() || null,
+          lokasi_tugas: values.lokasi_tugas?.trim() || null,
+          nomor_kontak: values.nomor_kontak?.trim() || null,
         });
         setIsModalOpen(false);
-        showToast({ type: 'success', message: `Data pengguna ${nama.trim()} berhasil diperbarui.` });
+        showToast({ type: 'success', message: `Data pengguna ${values.nama.trim()} berhasil diperbarui.` });
       } else {
         const res = await userService.createUser({
-          nama: nama.trim(),
-          email: email.trim(),
-          peran,
-          lokasi_tugas: lokasiTugas.trim() || undefined,
-          divisi: divisi.trim() || undefined,
-          nomor_kontak: nomorKontak.trim() || undefined,
+          nama: values.nama.trim(),
+          email: values.email.trim(),
+          peran: values.peran,
+          lokasi_tugas: values.lokasi_tugas?.trim() || undefined,
+          divisi: values.divisi?.trim() || undefined,
+          nomor_kontak: values.nomor_kontak?.trim() || undefined,
           status_aktif: true,
         });
         setIsModalOpen(false);
@@ -275,9 +275,18 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await triggerSyncNow();
     } catch (err: unknown) {
-      setFormError(extractApiError(err, 'Gagal menyimpan data pengguna.'));
-    } finally {
-      setSubmitting(false);
+      if (
+        !applyServerErrorsToForm(err, setError, [
+          'nama',
+          'email',
+          'peran',
+          'divisi',
+          'lokasi_tugas',
+          'nomor_kontak',
+        ])
+      ) {
+        setFormError(extractApiError(err, 'Gagal menyimpan data pengguna.'));
+      }
     }
   };
 
@@ -907,7 +916,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
         ariaLabel={editingUser ? `Edit Pengguna — ${editingUser.nama}` : 'Tambah Pengguna Baru'}
       >
         <form
-          onSubmit={handleSubmit}
+          onSubmit={handleSubmit(onSubmitUser)}
           noValidate
           className="space-y-5"
         >
@@ -943,40 +952,38 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 <label className="mb-1.5 block font-semibold text-gray-700">Nama Lengkap</label>
                 <input
                   type="text"
-                  value={nama}
-                  onChange={(e) => {
-                    setNama(e.target.value);
-                    setFieldErrors((p) => ({ ...p, nama: undefined }));
-                  }}
+                  {...register('nama')}
                   placeholder="Nama lengkap pengguna"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
-                <FieldError message={fieldErrors.nama} />
+                <FieldError message={errors.nama?.message} />
               </div>
 
               <div>
                 <label className="mb-1.5 block font-semibold text-gray-700">Email Perusahaan</label>
                 <input
                   type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setFieldErrors((p) => ({ ...p, email: undefined }));
-                  }}
+                  {...register('email')}
                   placeholder="nama@pantera.id"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
-                <FieldError message={fieldErrors.email} />
+                <FieldError message={errors.email?.message} />
               </div>
 
               <div>
                 <label className="mb-1.5 block font-semibold text-gray-700">Peran</label>
-                <CustomSelect
-                  ariaLabel="Peran pengguna"
-                  value={peran}
-                  disabled={editingUser?.id_pengguna === currentUserId}
-                  onChange={(val) => setPeran(val as UserRole)}
-                  options={ROLE_OPTIONS}
+                <Controller
+                  name="peran"
+                  control={control}
+                  render={({ field }) => (
+                    <CustomSelect
+                      ariaLabel="Peran pengguna"
+                      value={field.value}
+                      disabled={editingUser?.id_pengguna === currentUserId}
+                      onChange={(val) => field.onChange(val as UserRole)}
+                      options={ROLE_OPTIONS}
+                    />
+                  )}
                 />
               </div>
 
@@ -987,8 +994,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                   </label>
                   <input
                     type="text"
-                    value={divisi}
-                    onChange={(e) => setDivisi(e.target.value)}
+                    {...register('divisi')}
                     placeholder="Divisi pengguna"
                     className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
@@ -999,8 +1005,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                   </label>
                   <input
                     type="text"
-                    value={lokasiTugas}
-                    onChange={(e) => setLokasiTugas(e.target.value)}
+                    {...register('lokasi_tugas')}
                     placeholder="Lokasi tugas"
                     className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
@@ -1014,15 +1019,11 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 <input
                   type="tel"
                   inputMode="tel"
-                  value={nomorKontak}
-                  onChange={(e) => {
-                    setNomorKontak(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, nomorKontak: undefined }));
-                  }}
+                  {...register('nomor_kontak')}
                   placeholder="08xxxxxxxxxx"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
-                <FieldError message={fieldErrors.nomorKontak} />
+                <FieldError message={errors.nomor_kontak?.message} />
               </div>
             </div>
 
@@ -1036,10 +1037,10 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={isSubmitting}
                 className="min-h-[44px] rounded-full bg-[#245EDF] px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
               >
-                {submitting
+                {isSubmitting
                   ? 'Menyimpan…'
                   : editingUser
                     ? 'Simpan Perubahan'
