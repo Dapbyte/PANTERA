@@ -26,8 +26,13 @@ import {
 } from '../../types/contracts';
 import {
   ActionMenu,
+  BackButton,
   CustomSelect,
+  ErrorAlert,
   FieldError,
+  SearchInput,
+  UploadProgressBar,
+  type UploadProgressState,
   FloatingAddButton,
   SkeletonCards,
   SkeletonTable,
@@ -36,7 +41,6 @@ import {
   type ActionMenuItem,
 } from '../ui';
 import {
-  Search,
   SlidersHorizontal,
   Trash2,
   Plus,
@@ -48,7 +52,6 @@ import {
   Download,
   Upload,
   Loader2,
-  AlertCircle,
   CheckCircle2,
   Calendar,
   ChevronLeft,
@@ -409,6 +412,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   const [formBinder, setFormBinder] = useState('');
   const [formKeterangan, setFormKeterangan] = useState('');
   const [formFile, setFormFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
 
   const effectiveProjectId = formProjectId || (projects[0] ? String(projects[0].id_proyek) : '');
 
@@ -567,7 +571,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     if (file.size > 10 * 1024 * 1024) {
       setFieldErrors((prev) => ({
         ...prev,
-        file: 'Ukuran file maksimal 10 MB.',
+        file: 'Ukuran file melebihi batas maksimal 10 MB.',
       }));
       return;
     }
@@ -581,7 +585,6 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
     if (!effectiveProjectId) errs.project = 'Proyek wajib dipilih.';
     if (!formJudul.trim()) errs.judul = 'Judul dokumen wajib diisi.';
-    if (!formNomorSurat.trim()) errs.nomorSurat = 'Nomor surat wajib diisi.';
     if (!formJenisTransaksi.trim()) errs.jenisTransaksi = 'Jenis transaksi wajib diisi.';
     if (!formPihakPenyedia.trim()) errs.pihakPenyedia = 'Pihak/penyedia wajib diisi.';
 
@@ -614,22 +617,34 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     setFieldErrors({});
     setCreating(true);
     setCreateError(null);
+    setUploadProgress(
+      formTipe !== 'Fisik' && formFile
+        ? { loaded: 0, total: formFile.size, remainingBytes: formFile.size, percent: 0 }
+        : null
+    );
     try {
-      const res = await archiveService.createArchive({
-        id_proyek: Number(effectiveProjectId),
-        judul_dokumen: formJudul.trim(),
-        nomor_surat: formNomorSurat.trim(),
-        jenis_arsip: formJenisArsip,
-        jenis_transaksi: formJenisTransaksi.trim(),
-        pihak_penyedia: formPihakPenyedia.trim(),
-        tanggal_arsip: formTanggal,
-        tipe_penyimpanan: formTipe,
-        ruang_simpan: formTipe === 'Digital' ? undefined : formRuang.trim(),
-        nomor_rak: formTipe === 'Digital' ? undefined : formRak.trim(),
-        nomor_binder: formTipe === 'Digital' ? undefined : formBinder.trim(),
-        keterangan_posisi: formTipe === 'Digital' ? undefined : formKeterangan.trim() || undefined,
-        file_dokumen: formTipe === 'Fisik' ? null : formFile,
-      });
+      const res = await archiveService.createArchive(
+        {
+          id_proyek: Number(effectiveProjectId),
+          judul_dokumen: formJudul.trim(),
+          nomor_surat: formNomorSurat.trim(),
+          jenis_arsip: formJenisArsip,
+          jenis_transaksi: formJenisTransaksi.trim(),
+          pihak_penyedia: formPihakPenyedia.trim(),
+          tanggal_arsip: formTanggal,
+          tipe_penyimpanan: formTipe,
+          ruang_simpan: formTipe === 'Digital' ? undefined : formRuang.trim(),
+          nomor_rak: formTipe === 'Digital' ? undefined : formRak.trim(),
+          nomor_binder: formTipe === 'Digital' ? undefined : formBinder.trim(),
+          keterangan_posisi: formTipe === 'Digital' ? undefined : formKeterangan.trim() || undefined,
+          file_dokumen: formTipe === 'Fisik' ? null : formFile,
+        },
+        (progress) => {
+          if (formTipe !== 'Fisik' && formFile) {
+            setUploadProgress(progress);
+          }
+        }
+      );
       setCreatedResult(res);
       setIsCreateOpen(false);
       setFormJudul('');
@@ -647,6 +662,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       setCreateError(extractApiError(err, 'Gagal menyimpan arsip baru.'));
     } finally {
       setCreating(false);
+      setUploadProgress(null);
     }
   };
 
@@ -833,7 +849,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF] shadow-xs">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#245EDF] text-white shadow-xs">
             <FolderArchive className="h-6 w-6" />
           </div>
           <div>
@@ -868,41 +884,25 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
       {/* White Search Bar + Filter Icon Button */}
       <div className="space-y-2.5">
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
-          <Search className="h-4 w-4 shrink-0 text-gray-400" />
-          <input
-            type="search"
-            aria-label="Cari kode arsip, judul dokumen, nomor surat, atau proyek"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari judul dokumen, nomor surat, kode arsip, atau penyedia..."
-            className="min-h-[44px] w-full flex-1 bg-white py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none"
-          />
-          {searchTerm && (
+        <SearchInput
+          value={searchTerm}
+          onChange={(val) => {
+            setSearchTerm(val);
+            setPage(1);
+          }}
+          ariaLabel="Cari kode arsip, judul dokumen, nomor surat, atau proyek"
+          clearAriaLabel="Hapus pencarian arsip"
+          placeholder="Cari judul dokumen, nomor surat, kode arsip, atau penyedia..."
+          rightSlot={
             <button
+              ref={filterBtnRef}
               type="button"
-              aria-label="Hapus pencarian arsip"
-              onClick={() => {
-                setSearchTerm('');
-                setPage(1);
-              }}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-slate-100 hover:text-gray-700"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-          <button
-            ref={filterBtnRef}
-            type="button"
-            aria-label="Filter arsip dokumen"
-            aria-haspopup="dialog"
-            aria-expanded={isFilterOpen}
-            onClick={() => setIsFilterOpen((prev) => !prev)}
-            className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${isFilterOpen || activeFilterCount > 0
-              ? 'bg-blue-50 text-[#245EDF]'
+              aria-label="Filter arsip dokumen"
+              aria-haspopup="dialog"
+              aria-expanded={isFilterOpen}
+              onClick={() => setIsFilterOpen((prev) => !prev)}
+              className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${isFilterOpen || activeFilterCount > 0
+                ? 'bg-blue-50 text-[#245EDF]'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
               }`}
           >
@@ -912,8 +912,9 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                 {activeFilterCount}
               </span>
             )}
-          </button>
-        </div>
+            </button>
+          }
+        />
 
         {/* Active Filter Chips */}
         {hasAnySearchOrFilter && (
@@ -1160,12 +1161,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
           document.body
         )}
 
-      {serverError && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{serverError}</span>
-        </div>
-      )}
+      <ErrorAlert message={serverError} />
 
       {/* ===================================================================== */}
       {/* TAMPILAN MOBILE: Folder Mini + Drill-Down ke Halaman Detail Berkas    */}
@@ -1174,18 +1170,14 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
         {mobileFolderViewId && mobileActiveProject ? (
           <>
             <div className="flex items-center justify-between gap-2">
-              <button
-                type="button"
+              <BackButton
                 onClick={() => {
                   setMobileFolderViewId('');
                   setFilterProjectId('');
                   setPage(1);
                 }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span>Kembali</span>
-              </button>
+                title="Kembali ke Daftar Folder"
+              />
               <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
                 {meta.total} berkas
               </span>
@@ -1312,7 +1304,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-2.5">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#245EDF]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#245EDF] text-white">
                           <FileText className="h-4 w-4" />
                         </div>
                         <div className="min-w-0">
@@ -1866,7 +1858,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                           </div>
                           <div className="w-full sm:hidden">
                             <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-xs">
-                              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
                                 <FileText className="h-6 w-6" />
                               </div>
                               <div className="w-full truncate text-sm font-bold text-slate-900">
@@ -2128,7 +2120,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                               ? `${loc.ruang_simpan}/${loc.nomor_rak}/${loc.nomor_binder}`
                               : 'DIGITAL-ONLY',
                             judul_dokumen: selectedDetail.judul_dokumen,
-                            nomor_surat: selectedDetail.nomor_surat,
+                            nomor_surat: selectedDetail.nomor_surat ?? '',
                           });
                         }}
                         className="inline-flex min-h-[42px] sm:min-h-[46px] flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2.5 sm:px-5 py-2 sm:py-2.5 text-[11px] sm:text-sm font-semibold text-[#245EDF] hover:bg-blue-100"
@@ -2242,7 +2234,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-semibold text-gray-700">Nomor Surat</label>
+                  <label className="mb-1 block font-semibold text-gray-700">Nomor Surat (opsional)</label>
                   <input
                     type="text"
                     value={formNomorSurat}
@@ -2452,6 +2444,9 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                     </label>
                   )}
                   <FieldError message={fieldErrors.file} />
+                  {creating && uploadProgress && (
+                    <UploadProgressBar progress={uploadProgress} fileName={formFile?.name} />
+                  )}
                 </div>
               ) : (
                 formFile && (
