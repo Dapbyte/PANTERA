@@ -389,7 +389,7 @@ export const SekretarisContactPage: React.FC = () => {
                         <MobileEntityCard
                           key={c.id_kredit}
                           leading={
-                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#245EDF]">
+                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-white">
                               <Landmark className="h-5 w-5" />
                             </div>
                           }
@@ -536,7 +536,7 @@ export const SekretarisContactPage: React.FC = () => {
                   className="flex flex-col justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-5 text-xs shadow-sm"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#245EDF]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#245EDF] text-white">
                       <Building2 className="h-5 w-5" />
                     </div>
                     <div>
@@ -579,7 +579,7 @@ export const SekretarisContactPage: React.FC = () => {
           >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
                   <Banknote className="h-5 w-5" />
                 </div>
                 <div>
