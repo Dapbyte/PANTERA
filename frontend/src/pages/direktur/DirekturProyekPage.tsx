@@ -1,39 +1,42 @@
 import React, { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   earlyWarningService,
   projectService,
   type EarlyWarningAnalysis,
-  type PmCandidate,
   type ProjectListItem,
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatTanggal } from '../../lib/formatters';
 import { useUrlId } from '../../lib/urlState';
-import { useUiFeedback } from '../../context/uiFeedbackStore';
-import { useRealtimeSync } from '../../context/realtimeSyncStore';
-import { ActionMenu, CustomSelect, MobileEntityCard, SkeletonTable, StatusIndicator } from '../../components/ui';
+import {
+  ActionMenu,
+  BackButton,
+  CustomSelect,
+  MobileEntityCard,
+  SkeletonTable,
+  StatusIndicator,
+} from '../../components/ui';
 import { getProjectStatusProps } from '../../lib/statusMaps';
 import { EarlyWarningStatusBadge } from '../../components/common/EarlyWarningVisuals';
 import { ProjectMonitoringPanel } from '../../components/common/ProjectMonitoringPanel';
+import { AssignPmModal, type AssignPmTarget } from '../../components/common/AssignPmModal';
 import {
   AlertCircle,
   Banknote,
   Building2,
+  Calendar,
   Eye,
   FolderKanban,
   MapPin,
   TrendingUp,
   User,
   UserCog,
-  X,
 } from 'lucide-react';
 
 export const DirekturProyekPage: React.FC = () => {
-  const queryClient = useQueryClient();
-  const { showToast } = useUiFeedback();
-  const { triggerSyncNow } = useRealtimeSync();
-  const [monitoringProjectId, setMonitoringProjectId] = useUrlId('proyek');
+  const [monitoringProjectId, setMonitoringProjectId] = useUrlId('pantau');
+  const [statusFilter, setStatusFilter] = useState<'Aktif' | 'Selesai' | 'Semua'>('Aktif');
 
   const {
     data: projects = [],
@@ -43,6 +46,10 @@ export const DirekturProyekPage: React.FC = () => {
     queryKey: ['projects', 'direktur-list'],
     queryFn: () => projectService.getProjects(),
   });
+
+  const filteredProjects = projects.filter((item) =>
+    statusFilter === 'Semua' ? true : item.status_proyek === statusFilter
+  );
 
   const monitoringProject =
     monitoringProjectId !== null
@@ -55,45 +62,54 @@ export const DirekturProyekPage: React.FC = () => {
     enabled: Boolean(monitoringProject),
   });
 
-  const [assignModalProject, setAssignModalProject] = useState<ProjectListItem | null>(null);
-  const [selectedPmId, setSelectedPmId] = useState<string>('');
-  const [assigning, setAssigning] = useState(false);
-
-  const { data: pmCandidates = [] } = useQuery<PmCandidate[]>({
-    queryKey: ['projects', 'pm-candidates'],
-    queryFn: () => projectService.getPmCandidates(),
-    enabled: Boolean(assignModalProject),
-  });
+  const [assignTarget, setAssignTarget] = useState<AssignPmTarget | null>(null);
 
   const openAssignModal = (proj: ProjectListItem) => {
-    setAssignModalProject(proj);
-    setSelectedPmId(proj.id_pembuat ? String(proj.id_pembuat) : '');
-  };
-
-  const handleAssignPm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!assignModalProject || !selectedPmId) return;
-    setAssigning(true);
-    try {
-      await projectService.assignPm(assignModalProject.id_proyek, Number(selectedPmId));
-      showToast({
-        type: 'success',
-        message: `Project Manager proyek ${assignModalProject.kode_proyek} berhasil dialihkan.`,
-      });
-      setAssignModalProject(null);
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
-      await triggerSyncNow();
-    } catch (err: unknown) {
-      showToast({
-        type: 'error',
-        message: extractApiError(err, 'Gagal mengalihkan Project Manager.'),
-      });
-    } finally {
-      setAssigning(false);
-    }
+    setAssignTarget({
+      mode: 'single',
+      idProyek: proj.id_proyek,
+      namaProyek: proj.nama_proyek,
+      currentPmId: proj.id_pembuat,
+    });
   };
 
   const errorMsg = queryError ? extractApiError(queryError, 'Gagal memuat daftar proyek.') : null;
+
+  if (monitoringProject) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+          <div className="flex items-start gap-3">
+            <BackButton
+              onClick={() => setMonitoringProjectId(null)}
+              title="Kembali ke Pemantauan Proyek"
+              className="shrink-0"
+            />
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold text-slate-900 sm:text-xl">
+                {monitoringProject.nama_proyek}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
+                  <span>{monitoringProject.dinas_pemberi_kerja}</span>
+                </span>
+                {monitoringProject.lokasi && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
+                    <span>{monitoringProject.lokasi}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          {monitoringEw && <EarlyWarningStatusBadge status={monitoringEw.status} />}
+        </div>
+
+        <ProjectMonitoringPanel proyekId={monitoringProject.id_proyek} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -106,6 +122,19 @@ export const DirekturProyekPage: React.FC = () => {
             Pantau progres fisik, kesiapan data keuangan, dan penanggung jawab Project Manager
           </p>
         </div>
+
+        <div className="w-full sm:w-48">
+          <CustomSelect
+            ariaLabel="Filter status proyek"
+            value={statusFilter}
+            onChange={(val) => setStatusFilter(val as 'Aktif' | 'Selesai' | 'Semua')}
+            options={[
+              { value: 'Aktif', label: 'Proyek Aktif' },
+              { value: 'Selesai', label: 'Proyek Selesai' },
+              { value: 'Semua', label: 'Semua Status' },
+            ]}
+          />
+        </div>
       </div>
 
       {errorMsg && (
@@ -117,19 +146,23 @@ export const DirekturProyekPage: React.FC = () => {
 
       {isLoading ? (
         <SkeletonTable rows={5} cols={7} />
-      ) : projects.length === 0 ? (
+      ) : filteredProjects.length === 0 ? (
         <div className="rounded-2xl border border-gray-100 bg-white p-10 text-center space-y-2 shadow-sm">
           <FolderKanban className="mx-auto h-8 w-8 text-gray-300" />
-          <p className="text-sm font-semibold text-gray-700">Belum ada proyek terdaftar</p>
+          <p className="text-sm font-semibold text-gray-700">
+            {statusFilter === 'Semua'
+              ? 'Belum ada proyek terdaftar'
+              : `Tidak ada proyek berstatus ${statusFilter}`}
+          </p>
           <p className="text-xs text-gray-400">
-            Proyek baru akan muncul otomatis setelah didaftarkan oleh Project Manager.
+            Ubah filter status atau tunggu proyek baru didaftarkan oleh Project Manager.
           </p>
         </div>
       ) : (
         <>
           {/* Mobile Pill Cards */}
           <div className="space-y-3 md:hidden">
-            {projects.map((p) => {
+            {filteredProjects.map((p) => {
               const actions = [
                 {
                   key: 'pantau',
@@ -148,7 +181,7 @@ export const DirekturProyekPage: React.FC = () => {
                 <MobileEntityCard
                   key={p.id_proyek}
                   leading={
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-mono text-[10px] font-bold text-[#245EDF]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-[10px] font-bold text-white">
                       {p.kode_proyek.slice(0, 4)}
                     </div>
                   }
@@ -212,48 +245,53 @@ export const DirekturProyekPage: React.FC = () => {
           {/* Desktop Table */}
           <div className="hidden md:block">
             <div className="overflow-x-auto px-0.5 pb-1">
-              <table className="pantera-card-table min-w-[880px]">
+              <table className="pantera-card-table min-w-[980px]">
                 <thead>
                   <tr>
-                    <th className="pl-6 pr-3">Kode</th>
-                    <th className="px-3">Proyek &amp; Dinas</th>
+                    <th className="pl-6 pr-3">Proyek &amp; Dinas</th>
+                    <th className="px-3">Lokasi &amp; Periode</th>
                     <th className="px-3">Project Manager</th>
-                    <th className="px-3">Nilai Kontrak</th>
-                    <th className="px-3">Sisa / Total Pagu RAB</th>
+                    <th className="px-3 whitespace-nowrap">Nilai Kontrak</th>
+                    <th className="px-3 whitespace-nowrap">Sisa / Total Pagu RAB</th>
                     <th className="px-3">Progres</th>
                     <th className="px-3">Status</th>
                     <th className="px-3 pr-6 text-center">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="text-xs text-gray-800">
-                  {projects.map((p) => (
+                <tbody className="text-xs text-slate-800">
+                  {filteredProjects.map((p) => (
                     <tr key={p.id_proyek}>
-                      <td className="py-3.5 pl-6 pr-3 font-mono font-bold text-[#245EDF]">
-                        {p.kode_proyek}
+                      <td className="py-3.5 pl-6 pr-3 min-w-[220px]">
+                        <div className="text-sm font-semibold text-slate-900">{p.nama_proyek}</div>
+                        <div className="mt-0.5 text-xs text-slate-600">{p.dinas_pemberi_kerja}</div>
                       </td>
-                      <td className="py-3.5 px-3">
-                        <div className="font-semibold text-gray-900">{p.nama_proyek}</div>
-                        <div className="text-[10px] text-gray-400">
-                          {p.dinas_pemberi_kerja}
-                          {p.lokasi ? ` • ${p.lokasi}` : ''} • {formatTanggal(p.tanggal_mulai)} s/d{' '}
-                          {formatTanggal(p.tanggal_selesai)}
+                      <td className="py-3.5 px-3 min-w-[200px]">
+                        <div className="flex items-center gap-1.5 font-medium text-slate-800">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />
+                          <span>{p.lokasi || 'Belum diisi'}</span>
+                        </div>
+                        <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                          <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="whitespace-nowrap">
+                            {formatTanggal(p.tanggal_mulai)} s/d {formatTanggal(p.tanggal_selesai)}
+                          </span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-3 font-medium text-slate-700">
+                      <td className="py-3.5 px-3 font-medium text-slate-800 whitespace-nowrap">
                         {p.pembuat ? p.pembuat.nama : '—'}
                       </td>
-                      <td className="py-3.5 px-3 font-mono font-semibold">
+                      <td className="py-3.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
                         {p.nilai_kontrak && Number(p.nilai_kontrak) > 0
                           ? formatRupiah(p.nilai_kontrak)
                           : 'Belum diisi Keuangan'}
                       </td>
-                      <td className="py-3.5 px-3">
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         {p.ringkasan_rab ? (
                           <>
-                            <div className="font-mono font-bold text-[#245EDF]">
+                            <div className="font-bold text-[#245EDF]">
                               {formatRupiah(p.ringkasan_rab.sisa_pagu)}
                             </div>
-                            <div className="font-mono text-[10px] text-gray-400">
+                            <div className="mt-0.5 text-xs text-slate-600">
                               dari {formatRupiah(p.ringkasan_rab.total_pagu)} (v{p.ringkasan_rab.versi_rab})
                             </div>
                           </>
@@ -295,106 +333,7 @@ export const DirekturProyekPage: React.FC = () => {
         </>
       )}
 
-      {assignModalProject && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setAssignModalProject(null)}
-        >
-          <form
-            onSubmit={handleAssignPm}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
-            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-              <h3 className="text-lg font-bold text-gray-900 sm:text-xl">
-                Alihkan Project Manager — {assignModalProject.kode_proyek}
-              </h3>
-              <button
-                type="button"
-                aria-label="Tutup alih PM"
-                onClick={() => setAssignModalProject(null)}
-                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <p className="text-gray-600">
-              Pilih akun Project Manager aktif yang bertanggung jawab mengelola{' '}
-              <span className="font-semibold text-gray-900">{assignModalProject.nama_proyek}</span>.
-            </p>
-
-            <div>
-              <label className="mb-1 block font-semibold text-gray-700">Project Manager Baru</label>
-              <CustomSelect
-                ariaLabel="Pilih Project Manager"
-                value={selectedPmId}
-                onChange={(val) => setSelectedPmId(val)}
-                placeholder="Pilih Project Manager aktif..."
-                options={pmCandidates.map((pm) => ({
-                  value: String(pm.id_pengguna),
-                  label: `${pm.nama} (${pm.email})`,
-                }))}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-gray-100 pt-3">
-              <button
-                type="button"
-                onClick={() => setAssignModalProject(null)}
-                className="rounded-full border border-gray-200 px-4 py-2 text-gray-600 hover:bg-gray-100"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={assigning || !selectedPmId}
-                className="rounded-full bg-[#245EDF] px-5 py-2 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
-              >
-                {assigning ? 'Menyimpan…' : 'Simpan Pengalihan'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {monitoringProject && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-5"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setMonitoringProjectId(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl bg-[#F8FAFC] shadow-2xl"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 py-4">
-              <div>
-                <h3 className="text-base font-bold text-gray-900">
-                  Pemantauan Lapangan: {monitoringProject.kode_proyek} — {monitoringProject.nama_proyek}
-                </h3>
-                <p className="text-[11px] text-gray-500">{monitoringProject.dinas_pemberi_kerja}</p>
-              </div>
-              <div className="flex items-center gap-2.5">
-                {monitoringEw && <EarlyWarningStatusBadge status={monitoringEw.status} />}
-                <button
-                  type="button"
-                  aria-label="Tutup pemantauan proyek"
-                  onClick={() => setMonitoringProjectId(null)}
-                  className="rounded-full bg-slate-100 p-2 text-gray-600 hover:bg-rose-50 hover:text-rose-600"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
-              <ProjectMonitoringPanel proyekId={monitoringProject.id_proyek} />
-            </div>
-          </div>
-        </div>
-      )}
+      <AssignPmModal target={assignTarget} onClose={() => setAssignTarget(null)} />
     </div>
   );
 };
