@@ -9,6 +9,7 @@ import { extractApiError } from '../../lib/api';
 import {
   CustomSelect,
   FieldError,
+  MotionModal,
   NumberInput,
   WheelDatePicker,
 } from '../ui';
@@ -199,16 +200,18 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onClose}
+    <MotionModal
+      open
+      onClose={onClose}
+      backdropClassName="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+      className="w-full max-w-2xl"
+      ariaLabel="Form Pengajuan Material"
     >
       <form
         onSubmit={handleSubmit}
         noValidate
-        onClick={(e) => e.stopPropagation()}
         style={dragY > 0 ? { transform: `translateY(${dragY}px)` } : undefined}
-        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl border border-gray-100 bg-white shadow-2xl transition-transform sm:rounded-3xl text-sm"
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl border border-gray-100 bg-white shadow-2xl transition-transform sm:rounded-3xl text-sm"
       >
         {/* Interactive Drag / Tap Handle Bar untuk Mobile Bottom Sheet (LAP-01) */}
         <div
@@ -442,6 +445,6 @@ export const MaterialRequestModal: React.FC<MaterialRequestModalProps> = ({
           </div>
         </div>
       </form>
-    </div>
+    </MotionModal>
   );
 };
