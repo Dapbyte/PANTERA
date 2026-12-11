@@ -214,7 +214,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                         key={item.id_request}
                         onClick={() => onSelectPengajuan(item.id_request)}
                         leading={
-                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-mono text-[10px] font-bold text-[#245EDF]">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-[10px] font-bold text-white">
                             {item.no_request.slice(-4)}
                           </div>
                         }
