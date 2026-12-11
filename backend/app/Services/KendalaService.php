@@ -65,8 +65,9 @@ class KendalaService
 
         $kendala = DB::transaction(function () use ($proyek, $progres, $data, $uploadedFiles, $penanggungJawab) {
             $storedPaths = [];
+            $persistentFiles = app(PersistentFileService::class);
             foreach ($uploadedFiles as $file) {
-                $path = $file->store('kendala', 'public');
+                $path = $persistentFiles->storeUploadedFile($file, 'kendala');
                 if (is_string($path) && $path !== '') {
                     $storedPaths[] = $path;
                 }
