@@ -110,17 +110,20 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                 <div className="text-xs text-white/80">Prioritas kebutuhan mendesak</div>
               </div>
 
-              <button
-                type="button"
-                onClick={onGoToProyek}
-                className={`flex h-[125px] w-full flex-col justify-between rounded-2xl p-5 text-left shadow-md transition ${
-                  onGoToProyek ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-lg' : 'cursor-default'
-                } ${
-                  loadingPortfolio && !portfolio
-                    ? 'border border-gray-100 bg-white text-gray-500'
-                    : ewTone.cardBg
-                }`}
-              >
+              
+            <button
+              data-tour="direktur-early-warning"
+              type="button"
+              onClick={onGoToProyek}
+              className={`flex h-[125px] w-full flex-col justify-between rounded-2xl p-5 text-left shadow-md transition ${
+                onGoToProyek ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-lg' : 'cursor-default'
+              } ${
+                loadingPortfolio && !portfolio
+                  ? 'border border-gray-100 bg-white text-gray-500'
+                  : ewTone.cardBg
+              }`}
+            >
+
                 <div className="flex w-full items-center justify-between">
                   <span
                     className={`text-[10px] font-medium uppercase tracking-wider ${

@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { PanteraLogo } from '../common/PanteraLogo';
+import { startTour } from '../onboarding/startTour';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, MOBILE_BAR_SPRING } from '../../lib/motionPresets';
@@ -13,6 +14,7 @@ import {
   Landmark,
   AlertTriangle,
   LogOut,
+  BookOpen,
   FolderKanban,
   Users,
   PanelLeftClose,
@@ -299,24 +301,44 @@ export const AppLayout = ({
           </nav>
         </div>
 
-        {/* Logout */}
-        <div className={`mt-auto border-t border-white/15 ${sidebarOpen ? 'p-5' : 'p-3'}`}>
-          <motion.button
-            type="button"
-            whileHover={{ x: sidebarOpen ? 6 : 0 }}
-            whileTap={{ scale: 0.96 }}
-            transition={DESKTOP_BUTTON_SPRING}
-            onClick={() => void handleRequestLogout()}
-            title={sidebarOpen ? undefined : 'Keluar Sistem'}
-            aria-label="Keluar Sistem"
-            className={`flex w-full items-center rounded-xl py-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white ${
-              sidebarOpen ? 'gap-2.5 px-3.5' : 'justify-center px-2'
-            }`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {sidebarOpen && <span>Keluar Sistem</span>}
-          </motion.button>
-        </div>
+        
+      {/* Panduan dan Logout */}
+      <div className={`mt-auto border-t border-white/15 ${sidebarOpen ? 'p-5' : 'p-3'}`}>
+        <motion.button
+          type="button"
+          whileHover={{ x: sidebarOpen ? 6 : 0 }}
+          whileTap={{ scale: 0.96 }}
+          transition={DESKTOP_BUTTON_SPRING}
+          onClick={() => {
+            onSelectTab(role === 'Administrator' ? 'users' : 'beranda');
+            window.setTimeout(() => startTour(user), 250);
+          }}
+          title={sidebarOpen ? undefined : 'Panduan Penggunaan'}
+          aria-label="Panduan Penggunaan"
+          className={`mb-2 flex w-full items-center rounded-xl py-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white ${
+            sidebarOpen ? 'gap-2.5 px-3.5' : 'justify-center px-2'
+          }`}
+        >
+          <BookOpen className="h-4 w-4 shrink-0" />
+          {sidebarOpen && <span>Panduan Penggunaan</span>}
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileHover={{ x: sidebarOpen ? 6 : 0 }}
+          whileTap={{ scale: 0.96 }}
+          transition={DESKTOP_BUTTON_SPRING}
+          onClick={() => void handleRequestLogout()}
+          title={sidebarOpen ? undefined : 'Keluar Sistem'}
+          aria-label="Keluar Sistem"
+          className={`flex w-full items-center rounded-xl py-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white ${
+            sidebarOpen ? 'gap-2.5 px-3.5' : 'justify-center px-2'
+          }`}
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          {sidebarOpen && <span>Keluar Sistem</span>}
+        </motion.button>
+      </div>
       </motion.aside>
 
       {/* Main Content */}

@@ -11,6 +11,7 @@ import { useUiFeedback } from './context/uiFeedbackStore';
 import { ForceChangePasswordModal, SkeletonDashboard } from './components/ui';
 import { INTRO_SEEN_KEY, PanteraIntroSplash } from './components/common/PanteraIntroSplash';
 import { clearAuthStorage, isValidPanteraRole } from './lib/session';
+import { shouldShowTour, startTour } from './components/onboarding/startTour';
 import { clearUrlParams, notifyUrlChange, useUrlId } from './lib/urlState';
 
 // Halaman Administrator
@@ -99,6 +100,7 @@ function readValidInitialUser(): User | null {
 
 interface AuthenticatedShellProps {
   user: User;
+  showIntro: boolean;
   currentTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   onUserUpdated: (user: User) => void;
@@ -107,6 +109,7 @@ interface AuthenticatedShellProps {
 
 function AuthenticatedShell({
   user,
+  showIntro,
   currentTab,
   onSelectTab,
   onUserUpdated,
@@ -116,6 +119,13 @@ function AuthenticatedShell({
   const [selectedProyekId, setSelectedProyekId] = useUrlId('proyek');
   const { markTabSeen } = useRealtimeSync();
   const { showToast } = useUiFeedback();
+
+  useEffect(() => {
+    if (showIntro || user.must_change_password || !shouldShowTour(user)) return;
+
+    const frame = requestAnimationFrame(() => startTour(user));
+    return () => cancelAnimationFrame(frame);
+  }, [user, showIntro]);
 
   useEffect(() => {
     void markTabSeen(currentTab as NotificationModule);
@@ -443,6 +453,7 @@ export default function App() {
       <RealtimeSyncProvider enabled={Boolean(user)}>
         <AuthenticatedShell
           user={user}
+          showIntro={showIntro}
           currentTab={currentTab}
           onSelectTab={handleSelectTab}
           onUserUpdated={(updated) => setUser(updated)}
