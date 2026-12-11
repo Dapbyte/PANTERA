@@ -8,6 +8,7 @@ export * from './FieldError';
 export * from './FloatingAddButton';
 export * from './ForceChangePasswordModal';
 export * from './MobileEntityCard';
+export * from './MotionModal';
 export * from './NumberInput';
 export * from './PaginationBar';
 export * from './SearchInput';
