@@ -2,17 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   materialService,
+  vendorService,
   type RequestMaterial,
   type SkemaPembayaran,
+  type Vendor,
 } from '../../services';
-import { extractApiError } from '../../lib/api';
-import { formatRupiah, formatTanggal } from '../../lib/formatters';
+import { extractApiError, extractApiFieldErrors } from '../../lib/api';
+import { formatRupiah, formatSatuan, formatTanggal } from '../../lib/formatters';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
   BackButton,
   CurrencyInput,
+  CustomSelect,
   FieldError,
+  MotionModal,
   SkeletonDashboard,
 } from '../../components/ui';
 import {
@@ -20,7 +24,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Plus,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 
 interface SekretarisValidasiPageProps {
@@ -54,12 +60,27 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
     queryFn: () => materialService.getDetail(idRequest),
   });
 
+  const { data: vendors = [] } = useQuery<Vendor[]>({
+    queryKey: ['vendors'],
+    queryFn: () => vendorService.list(),
+    staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
   const [itemDrafts, setItemDrafts] = useState<Record<number, ItemFinanceDraft>>({});
   const [skema, setSkema] = useState<SkemaPembayaran>('Kas');
   const [catatan, setCatatan] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
+
+  const [vendorModalItemId, setVendorModalItemId] = useState<number | null>(null);
+  const [newVendorName, setNewVendorName] = useState('');
+  const [newVendorKontak, setNewVendorKontak] = useState('');
+  const [newVendorCatatan, setNewVendorCatatan] = useState('');
+  const [newVendorErr, setNewVendorErr] = useState<string | null>(null);
+  const [savingVendor, setSavingVendor] = useState(false);
 
   const initializedReqIdRef = useRef<number | null>(null);
 
@@ -283,7 +304,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                       <div className="text-[11px] text-gray-600">
                         Volume diajukan:{' '}
                         <strong className="text-[#245EDF]">
-                          {item.volume} {item.satuan}
+                          {item.volume} {formatSatuan(item.satuan)}
                         </strong>
                       </div>
                     </div>
@@ -339,22 +360,55 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
 
                     {/* Nama Vendor / Vendor Pengganti */}
                     <div className="md:col-span-4">
-                      <label className="mb-1 block text-[11px] font-semibold text-gray-600">
-                        {draft.ketersediaan_vendor
-                          ? 'Nama Vendor'
-                          : 'Nama Vendor Pengganti (Wajib)'}
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="block text-[11px] font-semibold text-gray-600">
+                          {draft.ketersediaan_vendor
+                            ? 'Nama Vendor'
+                            : 'Nama Vendor Pengganti (Wajib)'}
+                        </label>
+                        {draft.ketersediaan_vendor && canReview && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewVendorName('');
+                              setNewVendorKontak('');
+                              setNewVendorCatatan('');
+                              setNewVendorErr(null);
+                              setVendorModalItemId(item.id_item);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-[#245EDF] hover:bg-blue-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>Tambah Vendor</span>
+                          </button>
+                        )}
+                      </div>
                       {draft.ketersediaan_vendor ? (
-                        <input
-                          type="text"
+                        <CustomSelect
+                          searchable
+                          ariaLabel={`Pilih vendor untuk ${item.nama_material}`}
                           disabled={!canReview}
                           value={draft.vendor_nama}
-                          onChange={(e) => {
-                            updateDraft(item.id_item, { vendor_nama: e.target.value });
+                          placeholder="Pilih atau cari vendor..."
+                          options={(() => {
+                            const names = new Set<string>(vendors.map((v) => v.nama_vendor));
+                            if (draft.vendor_nama.trim()) {
+                              names.add(draft.vendor_nama.trim());
+                            }
+                            return Array.from(names)
+                              .sort((a, b) => a.localeCompare(b, 'id'))
+                              .map((name) => {
+                                const found = vendors.find((v) => v.nama_vendor === name);
+                                return {
+                                  value: name,
+                                  label: found?.kontak ? `${name} (${found.kontak})` : name,
+                                };
+                              });
+                          })()}
+                          onChange={(val) => {
+                            updateDraft(item.id_item, { vendor_nama: val });
                             setFieldErrors((p) => ({ ...p, [`vendor_${item.id_item}`]: undefined }));
                           }}
-                          placeholder="Misal: PT Semen Nusantara"
-                          className="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs focus:border-[#245EDF] focus:outline-none disabled:opacity-60"
                         />
                       ) : (
                         <input
@@ -375,7 +429,7 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                     {/* Harga Satuan (Rp) */}
                     <div className="md:col-span-4">
                       <label className="mb-1 block text-[11px] font-semibold text-gray-600">
-                        Harga Satuan (Rp / {item.satuan})
+                        Harga Satuan (Rp / {formatSatuan(item.satuan)})
                       </label>
                       <CurrencyInput
                         ariaLabel={`Harga satuan ${item.nama_material}`}
@@ -496,6 +550,121 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Modal Tambah Vendor Baru */}
+      <MotionModal
+        open={vendorModalItemId !== null}
+        onClose={() => setVendorModalItemId(null)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="w-full max-w-lg rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+        ariaLabel="Tambah Vendor Baru"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const trimmed = newVendorName.trim();
+            if (!trimmed) {
+              setNewVendorErr('Nama vendor wajib diisi.');
+              return;
+            }
+            setNewVendorErr(null);
+            setSavingVendor(true);
+            try {
+              const created = await vendorService.create({
+                nama_vendor: trimmed,
+                kontak: newVendorKontak.trim() || null,
+                catatan: newVendorCatatan.trim() || null,
+              });
+              await queryClient.invalidateQueries({ queryKey: ['vendors'] });
+              if (vendorModalItemId !== null) {
+                updateDraft(vendorModalItemId, { vendor_nama: created.nama_vendor });
+                setFieldErrors((p) => ({ ...p, [`vendor_${vendorModalItemId}`]: undefined }));
+              }
+              setVendorModalItemId(null);
+              showToast({ type: 'success', message: `Vendor ${created.nama_vendor} berhasil ditambahkan.` });
+            } catch (err: unknown) {
+              const apiFields = extractApiFieldErrors(err);
+              setNewVendorErr(
+                apiFields.nama_vendor || extractApiError(err, 'Gagal menambahkan vendor baru.')
+              );
+            } finally {
+              setSavingVendor(false);
+            }
+          }}
+          noValidate
+          className="space-y-5"
+        >
+          <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+            <h3 className="text-lg font-bold text-gray-900 sm:text-xl">Tambah Vendor Baru</h3>
+            <button
+              type="button"
+              aria-label="Tutup modal vendor"
+              onClick={() => setVendorModalItemId(null)}
+              className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block font-semibold text-gray-700">Nama Vendor</label>
+              <input
+                type="text"
+                value={newVendorName}
+                onChange={(e) => {
+                  setNewVendorName(e.target.value);
+                  setNewVendorErr(null);
+                }}
+                placeholder="Misal: PT Semen Nusantara"
+                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+              />
+              <FieldError message={newVendorErr} />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-gray-700">
+                Kontak / Telepon (Opsional)
+              </label>
+              <input
+                type="text"
+                value={newVendorKontak}
+                onChange={(e) => setNewVendorKontak(e.target.value)}
+                placeholder="PIC / No. Telepon vendor"
+                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-semibold text-gray-700">Catatan (Opsional)</label>
+              <textarea
+                rows={2}
+                value={newVendorCatatan}
+                onChange={(e) => setNewVendorCatatan(e.target.value)}
+                placeholder="Catatan lokasi atau kategori material vendor..."
+                className="w-full rounded-xl border border-gray-200 bg-slate-50 p-2.5 focus:border-[#245EDF] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-2">
+            <button
+              type="button"
+              onClick={() => setVendorModalItemId(null)}
+              className="rounded-full border border-gray-200 px-4 py-2 text-gray-600 hover:bg-gray-100"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingVendor}
+              className="rounded-full bg-[#245EDF] px-5 py-2 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
+            >
+              {savingVendor ? 'Menyimpan…' : 'Simpan Vendor'}
+            </button>
+          </div>
+        </form>
+      </MotionModal>
     </div>
   );
 };
