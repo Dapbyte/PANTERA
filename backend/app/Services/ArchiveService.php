@@ -59,7 +59,7 @@ class ArchiveService
 
             $pathDigital = null;
             if ($file) {
-                $pathDigital = $file->store('arsip', 'public');
+                $pathDigital = app(PersistentFileService::class)->storeUploadedFile($file, 'arsip');
             } elseif (! empty($data['path_digital'])) {
                 $pathDigital = $data['path_digital'];
             }
@@ -67,7 +67,7 @@ class ArchiveService
             $arsip = ArsipDokumen::create([
                 'id_proyek' => $data['id_proyek'],
                 'id_pencatat' => $pencatatId,
-                'nomor_surat' => $data['nomor_surat'],
+                'nomor_surat' => isset($data['nomor_surat']) && trim((string) $data['nomor_surat']) !== '' ? trim((string) $data['nomor_surat']) : null,
                 'jenis_transaksi' => $data['jenis_transaksi'],
                 'pihak_penyedia' => $data['pihak_penyedia'],
                 'kode_arsip' => $kodeArsip,
@@ -358,8 +358,8 @@ class ArchiveService
             return false;
         }
 
-        if ($arsip->path_digital && Storage::disk('public')->exists($arsip->path_digital)) {
-            Storage::disk('public')->delete($arsip->path_digital);
+        if ($arsip->path_digital) {
+            app(PersistentFileService::class)->delete($arsip->path_digital);
         }
 
         return (bool) $arsip->delete();
