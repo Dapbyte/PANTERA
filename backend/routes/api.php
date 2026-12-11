@@ -70,6 +70,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware('role:Direktur,Administrator')->group(function () {
         Route::get('/projects/pm-candidates', [ProjectController::class, 'pmCandidates']);
+        Route::post('/projects/assign-all-pm', [ProjectController::class, 'assignAllPm']);
         Route::patch('/projects/{id_proyek}/assign-pm', [ProjectController::class, 'assignPm'])->whereNumber('id_proyek');
     });
 });
