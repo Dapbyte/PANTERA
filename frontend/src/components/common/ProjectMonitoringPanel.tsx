@@ -11,17 +11,26 @@ import {
 import { formatRupiahCompact, formatTanggal } from '../../lib/formatters';
 import { SkeletonTable, StatusIndicator } from '../ui';
 import { getTerminStatusProps } from '../../lib/statusMaps';
-import { PhotoThumbnailGrid } from './MultiPhotoPicker';
+import { FeedPhotoCollage } from './MultiPhotoPicker';
 import { normalizeFotoPaths } from '../../lib/mediaHelpers';
-import { Activity, AlertTriangle, Banknote, CheckCircle2, Info } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  Banknote,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  User,
+} from 'lucide-react';
 
 interface ProjectMonitoringPanelProps {
   proyekId: number;
 }
 
 /**
- * Panel pemantauan Progres Fisik, Riwayat Kendala Lapangan (multi-foto), & Status Termin/SP2D
- * yang dipakai bersama oleh Keuangan dan Direktur agar tidak ada blind-spot.
+ * Panel pemantauan eksekutif 1 halaman bersih tanpa card bertumpuk:
+ * 1 strip KPI terpadu, daftar datar Termin & SP2D, serta 2 kolom Riwayat Progres & Kendala.
  */
 export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ proyekId }) => {
   const { data: progressList = [], isLoading: loadingProg } = useQuery<ProgresFisik[]>({
@@ -39,200 +48,278 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
     queryFn: () => terminService.listByProject(proyekId),
   });
 
+  const latestProgress = progressList[0] ?? null;
+  const currentPercent = latestProgress ? Number(latestProgress.persentase_realisasi) : 0;
+
+  const sp2dCairCount = terminList.filter((t) => t.status_penagihan === 'SP2D cair').length;
+  const totalNilaiCair = terminList
+    .filter((t) => t.status_penagihan === 'SP2D cair')
+    .reduce((sum, t) => sum + Number(t.nilai_tagihan || 0), 0);
+
+  const activeKendala = kendalaList.filter((k) => k.status_penanganan === 'Aktif');
+  const totalDelayDays = activeKendala.reduce(
+    (sum, k) => sum + Number(k.estimasi_hari_tertunda || 0),
+    0
+  );
+
   return (
-    <div className="space-y-5 text-xs">
-      {/* Penjelasan peran Progres & Kendala vs Termin agar tidak rancu (A4) */}
-      <div className="flex items-start gap-2.5 rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5 text-slate-700">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#245EDF]" />
-        <div className="space-y-0.5 text-[11px] leading-relaxed">
-          <strong className="text-gray-900">Keterkaitan Data Lapangan &amp; Termin:</strong>
-          <p>
-            <strong>Progres Fisik</strong> menggerakkan Kurva S realisasi proyek, sedangkan{' '}
-            <strong>Kendala Lapangan</strong> memicu peringatan keterlambatan &amp; estimasi risiko kas
-            pada <em>Early Warning</em>. Kelengkapan penagihan termin tetap mengikuti verifikasi{' '}
-            <em>Berkas Checklist</em>.
-          </p>
+    <div className="space-y-6 text-sm">
+      {/* 1. Strip Ringkasan Terpadu (1 container dengan pemisah tipis, bukan 4 card terpisah) */}
+      <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <div className="p-4 sm:px-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Realisasi Fisik</span>
+            <Activity className="h-4 w-4 text-[#245EDF]" />
+          </div>
+          <div className="mt-1 text-xl font-bold text-slate-900">{currentPercent}%</div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full rounded-full bg-[#245EDF] transition-all"
+              style={{ width: `${Math.min(100, Math.max(0, currentPercent))}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="p-4 sm:px-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Termin &amp; SP2D</span>
+            <Banknote className="h-4 w-4 text-emerald-600" />
+          </div>
+          <div className="mt-1 text-xl font-bold text-slate-900">
+            {sp2dCairCount} / {terminList.length} Cair
+          </div>
+          <div className="mt-0.5 text-xs font-medium text-slate-700">
+            Cair: {formatRupiahCompact(totalNilaiCair)}
+          </div>
+        </div>
+
+        <div className="p-4 sm:px-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Kendala Lapangan</span>
+            <AlertTriangle
+              className={`h-4 w-4 ${activeKendala.length > 0 ? 'text-amber-500' : 'text-emerald-600'}`}
+            />
+          </div>
+          <div className="mt-1 text-xl font-bold text-slate-900">
+            {activeKendala.length > 0 ? `${activeKendala.length} Aktif` : 'Terkendali'}
+          </div>
+          <div className="mt-0.5 text-xs font-medium text-slate-700">
+            {activeKendala.length > 0
+              ? `Tertunda: ${totalDelayDays} hari`
+              : `${kendalaList.length} riwayat selesai`}
+          </div>
+        </div>
+
+        <div className="p-4 sm:px-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Laporan Masuk</span>
+            <FileCheck2 className="h-4 w-4 text-[#245EDF]" />
+          </div>
+          <div className="mt-1 text-xl font-bold text-slate-900">{progressList.length} Progres</div>
+          <div className="mt-0.5 text-xs font-medium text-slate-700">
+            {latestProgress
+              ? `Terakhir ${formatTanggal(latestProgress.tanggal_lapor)}`
+              : 'Belum ada laporan'}
+          </div>
         </div>
       </div>
 
-      {/* Ringkasan Status Termin & SP2D agar Direktur & Keuangan melihat status pencairan */}
-      <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-        <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-          <div className="flex items-center gap-2 font-bold text-gray-900">
-            <Banknote className="h-4 w-4 text-emerald-600" />
-            <span>Status Penagihan Termin &amp; SP2D ({terminList.length})</span>
-          </div>
+      {/* 2. Daftar Termin & SP2D (baris datar dalam 1 container) */}
+      <section className="rounded-2xl border border-slate-200 bg-white">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5 text-sm font-bold text-slate-900">
+          <Banknote className="h-4 w-4 text-emerald-600" />
+          <span>Termin &amp; SP2D ({terminList.length})</span>
         </div>
 
         {loadingTermin ? (
-          <SkeletonTable rows={2} cols={3} />
+          <div className="p-5">
+            <SkeletonTable rows={2} cols={3} />
+          </div>
         ) : terminList.length === 0 ? (
-          <div className="rounded-xl border border-gray-100 bg-slate-50 p-4 text-center text-gray-400">
+          <div className="p-6 text-center text-xs text-slate-600">
             Belum ada jadwal termin terdaftar pada proyek ini.
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="divide-y divide-slate-100">
             {terminList.map((t) => (
               <div
                 key={t.id_termin}
-                className="flex flex-col justify-between gap-2 rounded-2xl border border-gray-100 bg-slate-50/80 p-3.5"
+                className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="font-bold text-gray-900">
-                    Termin {t.nomor_termin} ({t.target_persentase}%)
-                  </span>
-                  <StatusIndicator {...getTerminStatusProps(t.status_penagihan)} size="xs" />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="text-sm font-bold text-slate-900">
+                      Termin {t.nomor_termin} ({t.target_persentase}%)
+                    </span>
+                    <StatusIndicator {...getTerminStatusProps(t.status_penagihan)} size="xs" />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="h-3.5 w-3.5 text-[#245EDF]" />
+                      <span>Tenggat: {formatTanggal(t.tenggat_waktu)}</span>
+                    </span>
+                    <span>
+                      Berkas: {t.checklist.terverifikasi}/{t.checklist.total}
+                    </span>
+                    {t.nomor_sp2d && (
+                      <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                        SP2D: {t.nomor_sp2d}
+                        {t.tanggal_cair ? ` (${formatTanggal(t.tanggal_cair)})` : ''}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="font-mono text-sm font-bold text-gray-900">
+                <div className="text-base font-bold text-slate-900">
                   {formatRupiahCompact(t.nilai_tagihan)}
                 </div>
-                <div className="text-[11px] text-gray-500">
-                  Tenggat: {formatTanggal(t.tenggat_waktu)} • Berkas {t.checklist.terverifikasi}/
-                  {t.checklist.total}
-                </div>
-                {t.nomor_sp2d && (
-                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800">
-                    SP2D: {t.nomor_sp2d}
-                    {t.tanggal_cair ? ` (${formatTanggal(t.tanggal_cair)})` : ''}
-                  </div>
-                )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
+      {/* 3. Progres Fisik & Kendala Lapangan (2 kolom datar dalam 1 container masing-masing) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Kolom 1: Riwayat Progres Fisik + Multi-Foto */}
-        <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-            <div className="flex items-center gap-2 font-bold text-gray-900">
-              <Activity className="h-4 w-4 text-[#245EDF]" />
-              <span>Riwayat Progres Fisik ({progressList.length})</span>
-            </div>
+        <section className="rounded-2xl border border-slate-200 bg-white">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5 text-sm font-bold text-slate-900">
+            <Activity className="h-4 w-4 text-[#245EDF]" />
+            <span>Riwayat Progres Fisik ({progressList.length})</span>
           </div>
 
           {loadingProg ? (
-            <SkeletonTable rows={3} cols={2} />
+            <div className="p-5">
+              <SkeletonTable rows={3} cols={2} />
+            </div>
           ) : progressList.length === 0 ? (
-            <div className="rounded-xl border border-gray-100 bg-slate-50 p-6 text-center text-gray-400">
+            <div className="p-6 text-center text-xs text-slate-600">
               Belum ada laporan progres fisik yang diunggah Project Manager.
             </div>
           ) : (
-            <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin">
+            <div className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto scrollbar-thin">
               {progressList.map((prog) => {
                 const photos = normalizeFotoPaths(prog);
                 return (
-                  <div
-                    key={prog.id_progres}
-                    className="space-y-2.5 rounded-2xl border border-gray-100 bg-slate-50/70 p-3.5"
-                  >
+                  <article key={prog.id_progres} className="space-y-2.5 p-4 sm:px-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="rounded-full bg-[#245EDF] px-2.5 py-0.5 font-bold text-white">
-                        {prog.persentase_realisasi}%
-                      </span>
-                      <span className="text-[11px] text-gray-500">
-                        {formatTanggal(prog.tanggal_lapor)} • {prog.pelapor?.nama ?? 'Lapangan'}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#245EDF] px-2.5 py-0.5 text-xs font-bold text-white">
+                          {prog.persentase_realisasi}%
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-800">
+                          <User className="h-3.5 w-3.5 text-[#245EDF]" />
+                          <span>{prog.pelapor?.nama ?? 'Project Manager'}</span>
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs text-slate-600">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        <span>{formatTanggal(prog.tanggal_lapor)}</span>
                       </span>
                     </div>
 
-                    <p className="leading-relaxed text-gray-800">{prog.deskripsi_pekerjaan}</p>
+                    <p className="text-xs leading-relaxed text-slate-800 sm:text-sm">
+                      {prog.deskripsi_pekerjaan}
+                    </p>
 
-                    <PhotoThumbnailGrid
-                      paths={photos}
-                      altPrefix={`Foto Progres ${prog.persentase_realisasi}%`}
-                    />
-                  </div>
+                    {photos.length > 0 && (
+                      <div className="overflow-hidden rounded-xl border border-slate-200">
+                        <FeedPhotoCollage
+                          paths={photos}
+                          altPrefix={`Foto Progres ${prog.persentase_realisasi}%`}
+                        />
+                      </div>
+                    )}
+                  </article>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Kolom 2: Riwayat Kendala (Aktif & Resolved) + Multi-Foto */}
-        <div className="space-y-3 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between border-b border-gray-100 pb-2.5">
-            <div className="flex items-center gap-2 font-bold text-gray-900">
-              <AlertTriangle className="h-4 w-4 text-amber-500" />
-              <span>Riwayat Kendala Lapangan ({kendalaList.length})</span>
-            </div>
+        <section className="rounded-2xl border border-slate-200 bg-white">
+          <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5 text-sm font-bold text-slate-900">
+            <AlertTriangle className="h-4 w-4 text-amber-500" />
+            <span>Riwayat Kendala Lapangan ({kendalaList.length})</span>
           </div>
 
           {loadingKendala ? (
-            <SkeletonTable rows={3} cols={2} />
+            <div className="p-5">
+              <SkeletonTable rows={3} cols={2} />
+            </div>
           ) : kendalaList.length === 0 ? (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-emerald-800">
-              <div className="font-bold">Tidak Ada Kendala Dilaporkan</div>
-              <p className="mt-0.5 text-[11px]">
+            <div className="p-6 text-center text-xs text-emerald-800">
+              <div className="text-sm font-bold">Tidak Ada Kendala Dilaporkan</div>
+              <p className="mt-1">
                 Belum ada hambatan operasional yang tercatat pada proyek ini.
               </p>
             </div>
           ) : (
-            <div className="space-y-3 max-h-[460px] overflow-y-auto pr-1 scrollbar-thin">
+            <div className="max-h-[480px] divide-y divide-slate-100 overflow-y-auto scrollbar-thin">
               {kendalaList.map((k) => {
                 const photos = normalizeFotoPaths(k);
                 const isAktif = k.status_penanganan === 'Aktif';
                 return (
-                  <div
-                    key={k.id_kendala}
-                    className={`space-y-2 rounded-2xl border p-3.5 ${
-                      isAktif
-                        ? 'border-amber-200 bg-amber-50/60'
-                        : 'border-gray-200 bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold text-gray-900">
-                        {k.judul_kendala || k.kategori_kendala}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                          isAktif
-                            ? 'bg-amber-400 text-amber-950'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
-                      >
-                        {!isAktif && <CheckCircle2 className="h-3 w-3" />}
-                        <span>{k.status_penanganan}</span>
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1 text-[11px] text-gray-600">
+                  <article key={k.id_kendala} className="space-y-2.5 p-4 sm:px-5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <span className="text-gray-400">Tingkat Keparahan:</span>{' '}
-                        <strong>{k.tingkat_keparahan}</strong> ({k.estimasi_hari_tertunda} hari)
-                      </div>
-                      <div>
-                        <span className="text-gray-400">Tanggal:</span>{' '}
-                        {formatTanggal(k.tanggal_kejadian)}
-                      </div>
-                      {k.penanggung_jawab && (
-                        <div className="col-span-2">
-                          <span className="text-gray-400">Penanggung Jawab:</span>{' '}
-                          {k.penanggung_jawab}
+                        <h4 className="text-xs font-bold text-slate-900 sm:text-sm">
+                          {k.judul_kendala || k.kategori_kendala}
+                        </h4>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="h-3.5 w-3.5 text-[#245EDF]" />
+                            <span>{formatTanggal(k.tanggal_kejadian)}</span>
+                          </span>
+                          {k.penanggung_jawab && (
+                            <span className="inline-flex items-center gap-1">
+                              <User className="h-3.5 w-3.5 text-[#245EDF]" />
+                              <span>{k.penanggung_jawab}</span>
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3.5 w-3.5 text-amber-600" />
+                            <span>
+                              {k.tingkat_keparahan} ({k.estimasi_hari_tertunda} hari)
+                            </span>
+                          </span>
                         </div>
-                      )}
+                      </div>
+                      <StatusIndicator
+                        label={k.status_penanganan}
+                        tone={isAktif ? 'warning' : 'success'}
+                        size="xs"
+                      />
                     </div>
 
-                    <p className="leading-relaxed text-gray-800">{k.deskripsi_kendala}</p>
+                    <p className="text-xs leading-relaxed text-slate-800 sm:text-sm">
+                      {k.deskripsi_kendala}
+                    </p>
 
-                    <PhotoThumbnailGrid
-                      paths={photos}
-                      altPrefix={`Foto Kendala ${k.kategori_kendala}`}
-                    />
-
-                    {!isAktif && k.catatan_penyelesaian && (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] text-emerald-800">
-                        <strong>Solusi ({formatTanggal(k.tanggal_resolved)}):</strong>{' '}
-                        {k.catatan_penyelesaian}
+                    {photos.length > 0 && (
+                      <div className="overflow-hidden rounded-xl border border-slate-200">
+                        <FeedPhotoCollage
+                          paths={photos}
+                          altPrefix={`Foto Kendala ${k.kategori_kendala}`}
+                        />
                       </div>
                     )}
-                  </div>
+
+                    {!isAktif && k.catatan_penyelesaian && (
+                      <div className="flex items-start gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                        <div>
+                          <span className="font-bold">
+                            Solusi ({formatTanggal(k.tanggal_resolved)}):
+                          </span>{' '}
+                          {k.catatan_penyelesaian}
+                        </div>
+                      </div>
+                    )}
+                  </article>
                 );
               })}
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );
