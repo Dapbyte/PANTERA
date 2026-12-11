@@ -46,8 +46,9 @@ class ProgressService
 
         $progres = DB::transaction(function () use ($proyek, $pelaporId, $data, $uploadedFiles, $persentase) {
             $storedPaths = [];
+            $persistentFiles = app(PersistentFileService::class);
             foreach ($uploadedFiles as $file) {
-                $path = $file->store('progres', 'public');
+                $path = $persistentFiles->storeUploadedFile($file, 'progres');
                 if (is_string($path) && $path !== '') {
                     $storedPaths[] = $path;
                 }
