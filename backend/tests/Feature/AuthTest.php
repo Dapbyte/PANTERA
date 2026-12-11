@@ -1,9 +1,13 @@
 <?php
 
+use App\Models\Proyek;
 use App\Models\User;
+use App\Services\PersistentFileService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 uses(RefreshDatabase::class);
@@ -213,7 +217,7 @@ test('hapus akun dengan riwayat mengembalikan 422 informatif bukan 500', functio
     $direktur = User::where('email', 'direktur@pantera.id')->first();
     $pm = User::where('email', 'pm@pantera.id')->first();
 
-    \App\Models\Proyek::create([
+    Proyek::create([
         'kode_proyek' => 'PRJ-TEST-DEL',
         'nama_proyek' => 'Proyek Uji Hapus',
         'dinas_pemberi_kerja' => 'Dinas PU',
@@ -233,11 +237,11 @@ test('hapus akun dengan riwayat mengembalikan 422 informatif bukan 500', functio
 });
 
 test('arsip dapat dibuat tanpa nomor surat dan file dipulihkan dari stored_files', function () {
-    \Illuminate\Support\Facades\Storage::fake('public');
+    Storage::fake('public');
     $keuangan = User::where('email', 'keuangan@pantera.id')->first();
     $pm = User::where('email', 'pm@pantera.id')->first();
 
-    $proyek = \App\Models\Proyek::create([
+    $proyek = Proyek::create([
         'kode_proyek' => 'PRJ-ARS-OPT',
         'nama_proyek' => 'Proyek Arsip Opsional',
         'dinas_pemberi_kerja' => 'Dinas PU',
@@ -249,7 +253,7 @@ test('arsip dapat dibuat tanpa nomor surat dan file dipulihkan dari stored_files
     ]);
 
     Sanctum::actingAs($keuangan);
-    $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('dokumen.pdf', '%PDF-1.4 test content');
+    $file = UploadedFile::fake()->createWithContent('dokumen.pdf', '%PDF-1.4 test content');
     $res = $this->post('/api/archive', [
         'id_proyek' => $proyek->id_proyek,
         'jenis_transaksi' => 'Pembelian Material',
@@ -266,10 +270,10 @@ test('arsip dapat dibuat tanpa nomor surat dan file dipulihkan dari stored_files
     expect($path)->not->toBeEmpty();
 
     // Simulasikan disk container Render terhapus -> pastikan PersistentFileService memulihkan dari stored_files
-    \Illuminate\Support\Facades\Storage::disk('public')->delete($path);
-    expect(\Illuminate\Support\Facades\Storage::disk('public')->exists($path))->toBeFalse();
+    Storage::disk('public')->delete($path);
+    expect(Storage::disk('public')->exists($path))->toBeFalse();
 
-    $restored = app(\App\Services\PersistentFileService::class)->ensureLocal($path);
+    $restored = app(PersistentFileService::class)->ensureLocal($path);
     expect($restored)->toBeTrue();
-    expect(\Illuminate\Support\Facades\Storage::disk('public')->exists($path))->toBeTrue();
+    expect(Storage::disk('public')->exists($path))->toBeTrue();
 });
