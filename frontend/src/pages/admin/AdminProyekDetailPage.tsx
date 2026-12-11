@@ -39,6 +39,7 @@ import {
   ErrorAlert,
   FieldError,
   FloatingAddButton,
+  MotionModal,
   NumberInput,
   PaginationBar,
   SkeletonDashboard,
@@ -1405,18 +1406,13 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
         />
       )}
 
-      {isProgressPhotoPickerOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Pilih Foto dari Progres Fisik"
-          onClick={() => setIsProgressPhotoPickerOpen(false)}
-        >
-          <div
-            className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
+      <MotionModal
+        open={isProgressPhotoPickerOpen}
+        onClose={() => setIsProgressPhotoPickerOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+        ariaLabel="Pilih Foto dari Progres Fisik"
+      >
             <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
               <div>
                 <h3 className="text-base font-bold text-gray-900">
@@ -1482,21 +1478,20 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                 Batal
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </MotionModal>
 
-      {isEditProyekOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setIsEditProyekOpen(false)}
+      <MotionModal
+        open={isEditProyekOpen}
+        onClose={() => setIsEditProyekOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+        ariaLabel="Edit Informasi Proyek"
+      >
+        <form
+          onSubmit={handleSaveProyekInfo}
+          noValidate
+          className="space-y-5"
         >
-          <form
-            onSubmit={handleSaveProyekInfo}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <h3 className="text-lg font-bold text-gray-900 sm:text-xl">
                 Edit Informasi Proyek — {detail?.proyek.kode_proyek}
@@ -1617,8 +1612,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
     </div>
   );
 };
