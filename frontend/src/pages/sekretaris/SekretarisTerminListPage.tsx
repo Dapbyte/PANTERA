@@ -212,7 +212,7 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                       key={item.id_proyek}
                       onClick={() => onSelectProyek(item.id_proyek)}
                       leading={
-                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-mono text-[10px] font-bold text-[#245EDF]">
+                        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-[10px] font-bold text-white">
                           {item.kode_proyek.slice(0, 4)}
                         </div>
                       }
