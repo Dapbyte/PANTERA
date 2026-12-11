@@ -1042,7 +1042,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                 <MobileEntityCard
                   key={dok.jenis_dokumen}
                   leading={
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#245EDF]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-white">
                       <FileCheck2 className="h-5 w-5" />
                     </div>
                   }
