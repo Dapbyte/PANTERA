@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
 import {
   earlyWarningService,
@@ -13,6 +14,7 @@ import {
 import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatTanggal } from '../../lib/formatters';
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
+import { DESKTOP_BUTTON_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
 import { getMaterialApprovalProps } from '../../lib/statusMaps';
 import { AlertCircle, Banknote, Calendar, ChevronRight, User } from 'lucide-react';
@@ -26,6 +28,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
   onSelectPengajuan,
   onGoToProyek,
 }) => {
+  const isDesktop = useIsDesktop();
   const [filterTab, setFilterTab] = useState<StatusApprovalMaterial | 'Semua'>(
     'Menunggu Direktur'
   );
@@ -185,9 +188,12 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                     { key: 'Semua', label: 'Semua Status' },
                   ] as const
                 ).map((tab) => (
-                  <button
+                  <motion.button
                     key={tab.key}
                     type="button"
+                    whileHover={isDesktop ? { y: -1, scale: 1.03 } : undefined}
+                    whileTap={isDesktop ? { scale: 0.95 } : undefined}
+                    transition={DESKTOP_BUTTON_SPRING}
                     onClick={() => setFilterTab(tab.key)}
                     className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                       filterTab === tab.key
@@ -196,7 +202,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                     }`}
                   >
                     {tab.label}
-                  </button>
+                  </motion.button>
                 ))}
               </div>
             </div>
