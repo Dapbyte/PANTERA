@@ -1,4 +1,5 @@
 import { api } from '../lib/api';
+import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ApiResponse,
   KendalaLapangan,
@@ -23,7 +24,11 @@ export const kendalaService = {
   /**
    * Melaporkan kendala lapangan baru + foto bukti (UC-09). Khusus Admin Lapangan.
    */
-  async create(idProyek: number, payload: StoreKendalaPayload): Promise<KendalaMutationResponseData> {
+  async create(
+    idProyek: number,
+    payload: StoreKendalaPayload,
+    onUploadProgress?: (progress: UploadProgressState) => void
+  ): Promise<KendalaMutationResponseData> {
     const formData = new FormData();
     formData.append('judul_kendala', payload.judul_kendala);
     formData.append('kategori_kendala', payload.kategori_kendala);
@@ -51,6 +56,11 @@ export const kendalaService = {
       formData,
       {
         headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (evt) => {
+          if (onUploadProgress) {
+            onUploadProgress(buildUploadProgress(evt.loaded, evt.total));
+          }
+        },
       }
     );
 
