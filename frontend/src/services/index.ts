@@ -10,5 +10,6 @@ export * from './terminService';
 export * from './billingService';
 export * from './bankCreditService';
 export * from './mitraBankService';
+export * from './vendorService';
 export * from './notificationService';
 export * from '../types/api';
