@@ -27,6 +27,7 @@ import {
   CustomSelect,
   ErrorAlert,
   FieldError,
+  MotionModal,
   NumberInput,
   PaginationBar,
   SkeletonTable,
@@ -688,17 +689,18 @@ export const AdminKendalaPage: React.FC = () => {
       </div>
 
       {/* Modal Resolve Kendala */}
-      {resolvingItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setResolvingItem(null)}
+      <MotionModal
+        open={Boolean(resolvingItem)}
+        onClose={() => setResolvingItem(null)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+        ariaLabel="Tandai Kendala Selesai"
+      >
+        <form
+          onSubmit={handleResolveSubmit}
+          noValidate
+          className="space-y-5"
         >
-          <form
-            onSubmit={handleResolveSubmit}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl space-y-5 rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <h3 className="text-lg font-bold text-gray-900 sm:text-xl">Tandai Kendala Selesai</h3>
               <button
@@ -757,8 +759,7 @@ export const AdminKendalaPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
     </div>
   );
 };
