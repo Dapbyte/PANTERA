@@ -7,6 +7,7 @@ use App\Http\Requests\StoreArsipRequest;
 use App\Models\ArsipDokumen;
 use App\Models\User;
 use App\Services\ArchiveService;
+use App\Services\PersistentFileService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -138,7 +139,7 @@ class ArchiveController extends Controller
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke arsip proyek ini.', 403);
         }
 
-        if (! $arsip->path_digital || ! app(\App\Services\PersistentFileService::class)->ensureLocal($arsip->path_digital)) {
+        if (! $arsip->path_digital || ! app(PersistentFileService::class)->ensureLocal($arsip->path_digital)) {
             return $this->errorResponse('Berkas digital arsip tidak ditemukan.', 404);
         }
 
