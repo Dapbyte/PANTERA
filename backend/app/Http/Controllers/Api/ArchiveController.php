@@ -138,7 +138,7 @@ class ArchiveController extends Controller
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke arsip proyek ini.', 403);
         }
 
-        if (! $arsip->path_digital || ! Storage::disk('public')->exists($arsip->path_digital)) {
+        if (! $arsip->path_digital || ! app(\App\Services\PersistentFileService::class)->ensureLocal($arsip->path_digital)) {
             return $this->errorResponse('Berkas digital arsip tidak ditemukan.', 404);
         }
 
@@ -173,7 +173,7 @@ class ArchiveController extends Controller
         }
 
         $validated = $request->validate([
-            'nomor_surat' => ['sometimes', 'required', 'string', 'max:255'],
+            'nomor_surat' => ['sometimes', 'nullable', 'string', 'max:255'],
             'jenis_transaksi' => ['sometimes', 'required', 'string', 'max:255'],
             'pihak_penyedia' => ['sometimes', 'required', 'string', 'max:255'],
             'judul_dokumen' => ['sometimes', 'required', 'string', 'max:255'],
