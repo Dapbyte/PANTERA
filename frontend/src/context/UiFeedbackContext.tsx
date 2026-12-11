@@ -187,18 +187,28 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       </AnimatePresence>
 
       {/* Custom Prompt Modal (pengganti window.prompt) */}
-      {promptState && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={cancelPrompt}
-        >
-          <form
-            onSubmit={submitPrompt}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-sm"
+      <AnimatePresence>
+        {promptState && (
+          <motion.div
+            key="prompt-backdrop"
+            initial={isDesktop ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            exit={isDesktop ? { opacity: 0 } : undefined}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            onClick={cancelPrompt}
           >
+            <motion.form
+              initial={isDesktop ? { opacity: 0, scale: 0.94, y: 12 } : false}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.95, y: 8 } : undefined}
+              transition={DESKTOP_SPRING}
+              onSubmit={submitPrompt}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-sm"
+            >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <h3 className="text-lg font-bold text-gray-900">{promptState.options.title}</h3>
               <button
@@ -244,18 +254,31 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 {promptState.options.confirmLabel ?? 'Simpan'}
               </button>
             </div>
-          </form>
-        </div>
-      )}
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Auto-close Popup Modal 10 detik (KEU-04) */}
-      {popupState && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm rounded-3xl border border-emerald-100 bg-white p-6 shadow-2xl space-y-4">
+      <AnimatePresence>
+        {popupState && (
+          <motion.div
+            key="popup-backdrop"
+            initial={isDesktop ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            exit={isDesktop ? { opacity: 0 } : undefined}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+          >
+            <motion.div
+              initial={isDesktop ? { opacity: 0, scale: 0.94, y: 12 } : false}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.95, y: 8 } : undefined}
+              transition={DESKTOP_SPRING}
+              className="w-full max-w-sm rounded-3xl border border-emerald-100 bg-white p-6 shadow-2xl space-y-4"
+            >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
@@ -289,9 +312,10 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
                 Tutup Sekarang
               </button>
             </div>
-          </div>
-        </div>
-      )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Toasts (posisi bawah agar tidak menutupi tombol aksi kanan atas di desktop/mobile) */}
       {toasts.length > 0 && (

@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { FieldError } from '../components/ui';
 import { authService, type User } from '../services';
-import { extractApiError } from '../lib/api';
+import { applyServerErrorsToForm, extractApiError } from '../lib/api';
+import { loginFormSchema, type LoginFormValues } from '../lib/validationSchemas';
 import { Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 
 interface LoginPageProps {
@@ -16,50 +19,39 @@ const demoHints = [
 ];
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [serverError, setServerError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs: { email?: string; password?: string } = {};
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      errs.email = 'Masukkan alamat email perusahaan yang valid.';
-    }
-    if (!password) {
-      errs.password = 'Kata sandi wajib diisi.';
-    }
-    if (errs.email || errs.password) {
-      setFieldErrors(errs);
-      return;
-    }
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginFormSchema),
+    defaultValues: { email: '', password: '' },
+  });
 
-    setFieldErrors({});
-    setError(null);
-    setLoading(true);
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
 
     try {
       const result = await authService.login({
-        email: trimmedEmail,
-        password,
+        email: values.email.trim(),
+        password: values.password,
       });
       onLoginSuccess(result.user);
     } catch (err: unknown) {
-      setError(extractApiError(err, 'Email atau password salah. Periksa kembali akun Anda.'));
-    } finally {
-      setLoading(false);
+      if (!applyServerErrorsToForm(err, setError, ['email', 'password'])) {
+        setServerError(extractApiError(err, 'Email atau password salah. Periksa kembali akun Anda.'));
+      }
     }
   };
 
   const fillCredentials = (hint: (typeof demoHints)[number]) => {
-    setEmail(hint.email);
-    setPassword(hint.password);
-    setFieldErrors({});
-    setError(null);
+    reset({ email: hint.email, password: hint.password });
+    setServerError(null);
   };
 
   return (
@@ -124,7 +116,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </p>
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-4">
+            <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-7 space-y-4">
               <div>
                 <label htmlFor="email" className="sr-only">
                   Email Perusahaan
@@ -132,14 +124,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 <input
                   id="email"
                   type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                    setError(null);
-                  }}
+                  {...register('email', {
+                    onChange: () => {
+                      if (serverError) setServerError(null);
+                    },
+                  })}
                   className={`w-full rounded-full border bg-slate-50/70 px-5 py-3 text-sm text-slate-800 transition placeholder:text-slate-400 focus:bg-white focus:outline-none ${
-                    fieldErrors.email
+                    errors.email
                       ? 'border-rose-400 focus:border-rose-500'
                       : 'border-slate-200 focus:border-[#245EDF]'
                   }`}
@@ -147,7 +138,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   autoComplete="email"
                 />
                 <div className="mt-1 px-2">
-                  <FieldError message={fieldErrors.email} />
+                  <FieldError message={errors.email?.message} />
                 </div>
               </div>
 
@@ -159,14 +150,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                      setError(null);
-                    }}
+                    {...register('password', {
+                      onChange: () => {
+                        if (serverError) setServerError(null);
+                      },
+                    })}
                     className={`w-full rounded-full border bg-slate-50/70 px-5 py-3 pr-12 text-sm text-slate-800 transition placeholder:text-slate-400 focus:bg-white focus:outline-none ${
-                      fieldErrors.password
+                      errors.password
                         ? 'border-rose-400 focus:border-rose-500'
                         : 'border-slate-200 focus:border-[#245EDF]'
                     }`}
@@ -183,26 +173,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                   </button>
                 </div>
                 <div className="mt-1 px-2">
-                  <FieldError message={fieldErrors.password} />
+                  <FieldError message={errors.password?.message} />
                 </div>
               </div>
 
-              {error && (
+              {serverError && (
                 <div
                   role="alert"
                   className="flex items-start gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{error}</span>
+                  <span>{serverError}</span>
                 </div>
               )}
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={isSubmitting}
                 className="flex w-full items-center justify-center gap-2 rounded-full bg-[#245EDF] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/25 transition hover:bg-[#1A48B3] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {loading ? (
+                {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Memverifikasi…</span>

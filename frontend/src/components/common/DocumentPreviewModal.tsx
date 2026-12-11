@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { extractApiError } from '../../lib/api';
+import { MotionModal } from '../ui';
 import { Download, ExternalLink, FileText, Loader2, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 export interface DocumentPreviewModalProps {
@@ -90,17 +91,13 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
   const isLoading = Boolean(!localFile && fetchBlob && !remoteState && !remoteError);
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/65 p-3 backdrop-blur-sm sm:p-5"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Pratinjau ${title}`}
-      onClick={onClose}
+    <MotionModal
+      open
+      onClose={onClose}
+      backdropClassName="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/65 p-3 backdrop-blur-sm sm:p-5"
+      className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
+      ariaLabel={`Pratinjau ${title}`}
     >
-      <div
-        className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#245EDF] text-white">
@@ -257,7 +254,6 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
             )
           ) : null}
         </div>
-      </div>
-    </div>
+    </MotionModal>
   );
 };

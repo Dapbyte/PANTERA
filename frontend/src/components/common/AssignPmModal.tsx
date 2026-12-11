@@ -4,7 +4,7 @@ import { projectService, type PmCandidate } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
-import { CustomSelect } from '../ui';
+import { CustomSelect, MotionModal } from '../ui';
 import { X } from 'lucide-react';
 
 export type AssignPmTarget =
@@ -91,16 +91,20 @@ export const AssignPmModal: React.FC<AssignPmModalProps> = ({ target, onClose })
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
+    <MotionModal
+      open
+      onClose={onClose}
+      backdropClassName="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+      className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+      ariaLabel={
+        target.mode === 'all'
+          ? `Alihkan Semua Proyek (${target.count} proyek)`
+          : 'Alihkan Project Manager'
+      }
     >
       <form
         onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl space-y-5 rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+        className="space-y-5"
       >
         <div className="flex items-center justify-between border-b border-slate-100 pb-4">
           <div className="min-w-0 pr-2">
@@ -182,6 +186,6 @@ export const AssignPmModal: React.FC<AssignPmModalProps> = ({ target, onClose })
           </button>
         </div>
       </form>
-    </div>
+    </MotionModal>
   );
 };

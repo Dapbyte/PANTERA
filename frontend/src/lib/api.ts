@@ -1,4 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import type { ApiResponse } from '../types/api';
 import {
   TOKEN_KEY,
@@ -97,4 +98,46 @@ export function extractApiError(error: unknown, fallback = 'Terjadi kesalahan pa
     return error.message;
   }
   return fallback;
+}
+
+export function extractApiFieldErrors(error: unknown): Record<string, string> {
+  if (!axios.isAxiosError<ApiResponse<unknown>>(error)) {
+    return {};
+  }
+  const errors = error.response?.data?.errors;
+  if (!errors || typeof errors !== 'object') {
+    return {};
+  }
+  const mapped: Record<string, string> = {};
+  for (const [key, messages] of Object.entries(errors)) {
+    if (Array.isArray(messages) && messages.length > 0) {
+      mapped[key] = messages[0];
+    }
+  }
+  return mapped;
+}
+
+/**
+ * Memetakan error validasi HTTP 422 dari Laravel ke field React Hook Form.
+ * Mengembalikan true jika minimal satu field error berhasil dipetakan.
+ */
+export function applyServerErrorsToForm<TFieldValues extends FieldValues>(
+  error: unknown,
+  setError: UseFormSetError<TFieldValues>,
+  allowedFields?: ReadonlyArray<Path<TFieldValues>>,
+  fieldAliases?: Record<string, Path<TFieldValues>>
+): boolean {
+  const apiFields = extractApiFieldErrors(error);
+  let applied = false;
+
+  for (const [rawKey, message] of Object.entries(apiFields)) {
+    const mappedKey = (fieldAliases?.[rawKey] ?? rawKey) as Path<TFieldValues>;
+    if (allowedFields && !allowedFields.includes(mappedKey)) {
+      continue;
+    }
+    setError(mappedKey, { type: 'server', message });
+    applied = true;
+  }
+
+  return applied;
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { useQuery } from '@tanstack/react-query';
 import {
   earlyWarningService,
@@ -11,6 +12,7 @@ import { extractApiError } from '../../lib/api';
 import { formatRupiah, formatTanggal } from '../../lib/formatters';
 import { EarlyWarningStatusBadge } from '../../components/common/EarlyWarningVisuals';
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
+import { DESKTOP_BUTTON_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
 import { AlertCircle, Building2, Calendar, ChevronRight, FileCheck2, Search } from 'lucide-react';
 
@@ -21,6 +23,7 @@ interface SekretarisTerminListPageProps {
 export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> = ({
   onSelectProyek,
 }) => {
+  const isDesktop = useIsDesktop();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<
     'Semua' | 'Menunggu Keuangan' | EarlyWarningStatus
@@ -167,11 +170,14 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
               {(['Semua', 'Menunggu Keuangan', 'Aman', 'Waspada', 'Kritis'] as const).map((st) => {
                 const isActive = selectedStatus === st;
                 return (
-                  <button
+                  <motion.button
                     key={st}
                     type="button"
                     role="tab"
                     aria-selected={isActive}
+                    whileHover={isDesktop ? { y: -1 } : undefined}
+                    whileTap={isDesktop ? { scale: 0.96 } : undefined}
+                    transition={DESKTOP_BUTTON_SPRING}
                     onClick={() => setSelectedStatus(st)}
                     className={`shrink-0 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-xs font-semibold transition ${
                       isActive
@@ -182,7 +188,7 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                     {st === 'Menunggu Keuangan' && menungguKeuanganCount > 0
                       ? `${st} (${menungguKeuanganCount})`
                       : st}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>

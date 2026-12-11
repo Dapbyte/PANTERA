@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { AnimatePresence, motion } from 'motion/react';
+import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   userService,
@@ -10,8 +14,8 @@ import {
 } from '../../services';
 import { AssignPmModal, type AssignPmTarget } from '../../components/common/AssignPmModal';
 import { getProjectStatusProps } from '../../lib/statusMaps';
-import { extractApiError } from '../../lib/api';
-import { validatePhoneContact } from '../../lib/fileValidation';
+import { applyServerErrorsToForm, extractApiError } from '../../lib/api';
+import { userFormSchema, type UserFormValues } from '../../lib/validationSchemas';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
@@ -21,6 +25,7 @@ import {
   ErrorAlert,
   FieldError,
   FloatingAddButton,
+  MotionModal,
   MobileEntityCard,
   SearchInput,
   SkeletonTable,
@@ -63,6 +68,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
   const queryClient = useQueryClient();
   const { confirm, showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const isDesktop = useIsDesktop();
 
   const {
     data: users = [],
@@ -78,16 +84,27 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
-  const [nama, setNama] = useState('');
-  const [email, setEmail] = useState('');
-  const [peran, setPeran] = useState<UserRole>('ProjectManager');
-  const [lokasiTugas, setLokasiTugas] = useState('');
-  const [divisi, setDivisi] = useState('');
-  const [nomorKontak, setNomorKontak] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ nama?: string; email?: string; nomorKontak?: string }>({});
   const [deleteBlockedModal, setDeleteBlockedModal] = useState<{ user: User; reason: string } | null>(null);
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<UserFormValues>({
+    resolver: zodResolver(userFormSchema),
+    defaultValues: {
+      nama: '',
+      email: '',
+      peran: 'ProjectManager',
+      divisi: '',
+      lokasi_tugas: '',
+      nomor_kontak: '',
+    },
+  });
 
   const [createdCredential, setCreatedCredential] = useState<CreateUserResponseData | null>(null);
   const [copiedCred, setCopiedCred] = useState(false);
@@ -146,26 +163,28 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
   const openCreateModal = () => {
     setEditingUser(null);
-    setNama('');
-    setEmail('');
-    setPeran('ProjectManager');
-    setLokasiTugas('');
-    setDivisi('');
-    setNomorKontak('');
-    setFieldErrors({});
+    reset({
+      nama: '',
+      email: '',
+      peran: 'ProjectManager',
+      divisi: '',
+      lokasi_tugas: '',
+      nomor_kontak: '',
+    });
     setFormError(null);
     setIsModalOpen(true);
   };
 
   const openEditModal = (u: User) => {
     setEditingUser(u);
-    setNama(u.nama);
-    setEmail(u.email);
-    setPeran(u.peran);
-    setLokasiTugas(u.lokasi_tugas || '');
-    setDivisi(u.divisi || '');
-    setNomorKontak(u.nomor_kontak || '');
-    setFieldErrors({});
+    reset({
+      nama: u.nama,
+      email: u.email,
+      peran: u.peran,
+      divisi: u.divisi || '',
+      lokasi_tugas: u.lokasi_tugas || '',
+      nomor_kontak: u.nomor_kontak || '',
+    });
     setFormError(null);
     setIsModalOpen(true);
   };
@@ -223,44 +242,29 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs: { nama?: string; email?: string; nomorKontak?: string } = {};
-    if (!nama.trim()) errs.nama = 'Nama lengkap wajib diisi.';
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      errs.email = 'Masukkan alamat email yang valid.';
-    }
-    const phoneErr = validatePhoneContact(nomorKontak);
-    if (phoneErr) errs.nomorKontak = phoneErr;
-    if (errs.nama || errs.email || errs.nomorKontak) {
-      setFieldErrors(errs);
-      return;
-    }
-
-    setFieldErrors({});
+  const onSubmitUser = async (values: UserFormValues) => {
     setFormError(null);
-    setSubmitting(true);
 
     try {
       if (editingUser) {
         await userService.updateUser(editingUser.id_pengguna, {
-          nama: nama.trim(),
-          email: email.trim(),
-          peran,
-          divisi: divisi.trim() || null,
-          lokasi_tugas: lokasiTugas.trim() || null,
-          nomor_kontak: nomorKontak.trim() || null,
+          nama: values.nama.trim(),
+          email: values.email.trim(),
+          peran: values.peran,
+          divisi: values.divisi?.trim() || null,
+          lokasi_tugas: values.lokasi_tugas?.trim() || null,
+          nomor_kontak: values.nomor_kontak?.trim() || null,
         });
         setIsModalOpen(false);
-        showToast({ type: 'success', message: `Data pengguna ${nama.trim()} berhasil diperbarui.` });
+        showToast({ type: 'success', message: `Data pengguna ${values.nama.trim()} berhasil diperbarui.` });
       } else {
         const res = await userService.createUser({
-          nama: nama.trim(),
-          email: email.trim(),
-          peran,
-          lokasi_tugas: lokasiTugas.trim() || undefined,
-          divisi: divisi.trim() || undefined,
-          nomor_kontak: nomorKontak.trim() || undefined,
+          nama: values.nama.trim(),
+          email: values.email.trim(),
+          peran: values.peran,
+          lokasi_tugas: values.lokasi_tugas?.trim() || undefined,
+          divisi: values.divisi?.trim() || undefined,
+          nomor_kontak: values.nomor_kontak?.trim() || undefined,
           status_aktif: true,
         });
         setIsModalOpen(false);
@@ -271,9 +275,18 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await triggerSyncNow();
     } catch (err: unknown) {
-      setFormError(extractApiError(err, 'Gagal menyimpan data pengguna.'));
-    } finally {
-      setSubmitting(false);
+      if (
+        !applyServerErrorsToForm(err, setError, [
+          'nama',
+          'email',
+          'peran',
+          'divisi',
+          'lokasi_tugas',
+          'nomor_kontak',
+        ])
+      ) {
+        setFormError(extractApiError(err, 'Gagal menyimpan data pengguna.'));
+      }
     }
   };
 
@@ -448,12 +461,15 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
         clearAriaLabel="Hapus pencarian"
         placeholder="Cari nama, email, divisi, lokasi, atau nomor kontak..."
         rightSlot={
-          <button
+          <motion.button
             ref={filterBtnRef}
             type="button"
             aria-label="Filter pengguna"
             aria-haspopup="dialog"
             aria-expanded={isFilterOpen}
+            whileHover={isDesktop ? { scale: 1.06 } : undefined}
+            whileTap={isDesktop ? { scale: 0.94 } : undefined}
+            transition={DESKTOP_BUTTON_SPRING}
             onClick={() => setIsFilterOpen((prev) => !prev)}
             className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
               isFilterOpen || activeCheckboxCount > 0
@@ -467,19 +483,25 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 {activeCheckboxCount}
               </span>
             )}
-          </button>
+          </motion.button>
         }
       />
 
-      {isFilterOpen &&
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            ref={filterPopoverRef}
-            role="dialog"
-            aria-label="Filter Peran dan Status Pengguna"
-            style={{ top: filterCoords.top, left: filterCoords.left }}
-            className="fixed z-[90] w-80 max-w-[calc(100vw-24px)] rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_50px_rgba(15,23,42,0.18)] space-y-5"
-          >
+          <AnimatePresence>
+            {isFilterOpen && (
+              <motion.div
+                ref={filterPopoverRef}
+                initial={isDesktop ? { opacity: 0, y: -8, scale: 0.97 } : false}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={isDesktop ? { opacity: 0, y: -6, scale: 0.97 } : undefined}
+                transition={DESKTOP_SPRING}
+                role="dialog"
+                aria-label="Filter Peran dan Status Pengguna"
+                style={{ top: filterCoords.top, left: filterCoords.left }}
+                className="fixed z-[90] w-80 max-w-[calc(100vw-24px)] rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_50px_rgba(15,23,42,0.18)] space-y-5"
+              >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-slate-900">Filter Pengguna</h3>
               <button
@@ -552,7 +574,9 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 Terapkan
               </button>
             </div>
-          </div>,
+          </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
 
@@ -884,17 +908,18 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
       <FloatingAddButton label="Tambah Pengguna" onClick={openCreateModal} />
 
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setIsModalOpen(false)}
+      <MotionModal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl sm:max-w-2xl sm:p-8"
+        ariaLabel={editingUser ? `Edit Pengguna — ${editingUser.nama}` : 'Tambah Pengguna Baru'}
+      >
+        <form
+          onSubmit={handleSubmit(onSubmitUser)}
+          noValidate
+          className="space-y-5"
         >
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:max-w-2xl sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <h3 className="text-lg font-bold text-gray-900 sm:text-xl">
                 {editingUser ? `Edit Pengguna — ${editingUser.nama}` : 'Tambah Pengguna Baru'}
@@ -927,40 +952,38 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 <label className="mb-1.5 block font-semibold text-gray-700">Nama Lengkap</label>
                 <input
                   type="text"
-                  value={nama}
-                  onChange={(e) => {
-                    setNama(e.target.value);
-                    setFieldErrors((p) => ({ ...p, nama: undefined }));
-                  }}
+                  {...register('nama')}
                   placeholder="Nama lengkap pengguna"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
-                <FieldError message={fieldErrors.nama} />
+                <FieldError message={errors.nama?.message} />
               </div>
 
               <div>
                 <label className="mb-1.5 block font-semibold text-gray-700">Email Perusahaan</label>
                 <input
                   type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setFieldErrors((p) => ({ ...p, email: undefined }));
-                  }}
+                  {...register('email')}
                   placeholder="nama@pantera.id"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
-                <FieldError message={fieldErrors.email} />
+                <FieldError message={errors.email?.message} />
               </div>
 
               <div>
                 <label className="mb-1.5 block font-semibold text-gray-700">Peran</label>
-                <CustomSelect
-                  ariaLabel="Peran pengguna"
-                  value={peran}
-                  disabled={editingUser?.id_pengguna === currentUserId}
-                  onChange={(val) => setPeran(val as UserRole)}
-                  options={ROLE_OPTIONS}
+                <Controller
+                  name="peran"
+                  control={control}
+                  render={({ field }) => (
+                    <CustomSelect
+                      ariaLabel="Peran pengguna"
+                      value={field.value}
+                      disabled={editingUser?.id_pengguna === currentUserId}
+                      onChange={(val) => field.onChange(val as UserRole)}
+                      options={ROLE_OPTIONS}
+                    />
+                  )}
                 />
               </div>
 
@@ -971,8 +994,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                   </label>
                   <input
                     type="text"
-                    value={divisi}
-                    onChange={(e) => setDivisi(e.target.value)}
+                    {...register('divisi')}
                     placeholder="Divisi pengguna"
                     className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
@@ -983,8 +1005,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                   </label>
                   <input
                     type="text"
-                    value={lokasiTugas}
-                    onChange={(e) => setLokasiTugas(e.target.value)}
+                    {...register('lokasi_tugas')}
                     placeholder="Lokasi tugas"
                     className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                   />
@@ -998,15 +1019,11 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 <input
                   type="tel"
                   inputMode="tel"
-                  value={nomorKontak}
-                  onChange={(e) => {
-                    setNomorKontak(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, nomorKontak: undefined }));
-                  }}
+                  {...register('nomor_kontak')}
                   placeholder="08xxxxxxxxxx"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
-                <FieldError message={fieldErrors.nomorKontak} />
+                <FieldError message={errors.nomor_kontak?.message} />
               </div>
             </div>
 
@@ -1020,10 +1037,10 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
               </button>
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={isSubmitting}
                 className="min-h-[44px] rounded-full bg-[#245EDF] px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
               >
-                {submitting
+                {isSubmitting
                   ? 'Menyimpan…'
                   : editingUser
                     ? 'Simpan Perubahan'
@@ -1031,18 +1048,17 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
 
-      {createdCredential && (
-        <div
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setCreatedCredential(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
+      <MotionModal
+        open={Boolean(createdCredential)}
+        onClose={() => setCreatedCredential(null)}
+        backdropClassName="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
+        ariaLabel="Akun Berhasil Dibuat"
+      >
+        {createdCredential && (
+          <>
             <div className="flex items-center gap-3.5">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
                 <KeyRound className="h-6 w-6" />
@@ -1091,15 +1107,21 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 Selesai
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
       <AssignPmModal target={assignTarget} onClose={() => setAssignTarget(null)} />
 
       {/* Modal Penjelasan Penghapusan Ditolak + Opsi Nonaktifkan */}
-      {deleteBlockedModal && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-sm shadow-2xl">
+      <MotionModal
+        open={Boolean(deleteBlockedModal)}
+        onClose={() => setDeleteBlockedModal(null)}
+        backdropClassName="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+        className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-sm shadow-2xl"
+        ariaLabel="Akun Tidak Dapat Dihapus Permanen"
+      >
+        {deleteBlockedModal && (
+          <>
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
                 <AlertCircle className="h-5 w-5" />
@@ -1136,9 +1158,9 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 </button>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
     </div>
   );
 };

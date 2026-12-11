@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { DESKTOP_CARD_SPRING, useIsDesktop } from '../../lib/motionPresets';
+import { DESKTOP_BUTTON_SPRING, DESKTOP_CARD_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import {
   earlyWarningService,
   projectService,
@@ -14,7 +14,7 @@ import { EarlyWarningStatusBadge } from '../../components/common/EarlyWarningVis
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
-import { FieldError, FloatingAddButton, SkeletonDashboard, StatusIndicator, WheelDatePicker } from '../../components/ui';
+import { FieldError, FloatingAddButton, MotionModal, SkeletonDashboard, StatusIndicator, WheelDatePicker } from '../../components/ui';
 import { getProjectStatusProps } from '../../lib/statusMaps';
 import {
   AlertCircle,
@@ -244,9 +244,12 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
 
             <div className="flex flex-wrap items-center gap-2">
               {(['Semua', 'Aman', 'Waspada', 'Kritis'] as const).map((st) => (
-                <button
+                <motion.button
                   key={st}
                   type="button"
+                  whileHover={isDesktop ? { y: -1, scale: 1.03 } : undefined}
+                  whileTap={isDesktop ? { scale: 0.95 } : undefined}
+                  transition={DESKTOP_BUTTON_SPRING}
                   onClick={() => setSelectedStatus(st)}
                   className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                     selectedStatus === st
@@ -255,7 +258,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
                   }`}
                 >
                   {st}
-                </button>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -352,17 +355,18 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
 
       <FloatingAddButton label="Buat Proyek" onClick={openCreateModal} />
 
-      {isCreateOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setIsCreateOpen(false)}
+      <MotionModal
+        open={isCreateOpen}
+        onClose={() => setIsCreateOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+        ariaLabel="Buat Proyek Baru"
+      >
+        <form
+          onSubmit={handleCreateProject}
+          noValidate
+          className="space-y-5"
         >
-          <form
-            onSubmit={handleCreateProject}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-gray-900">Buat Proyek Baru</h3>
@@ -507,8 +511,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
     </div>
   );
 };
