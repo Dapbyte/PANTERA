@@ -275,6 +275,7 @@ export const AdminKendalaPage: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={activeTab === 'riwayat'}
+              data-tour="pm-issue-history"
               onClick={() => setActiveTab('riwayat')}
               className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors ${
                 activeTab === 'riwayat'
@@ -302,6 +303,7 @@ export const AdminKendalaPage: React.FC = () => {
               type="button"
               role="tab"
               aria-selected={activeTab === 'lapor'}
+              data-tour="pm-issue-new"
               onClick={() => setActiveTab('lapor')}
               className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors ${
                 activeTab === 'lapor'
@@ -567,7 +569,7 @@ export const AdminKendalaPage: React.FC = () => {
               </div>
             )
           ) : (
-            <form onSubmit={handleSubmit} noValidate className="space-y-5 text-sm">
+            <form data-tour="pm-issue-form" onSubmit={handleSubmit} noValidate className="space-y-5 text-sm">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1.5 block font-semibold text-gray-700">Judul Kendala</label>

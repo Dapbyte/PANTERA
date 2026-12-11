@@ -59,7 +59,7 @@ export const EarlyWarningStatusBanner: React.FC<EarlyWarningStatusBannerProps> =
     prediksi.estimasi_kerugian !== undefined && prediksi.estimasi_kerugian !== null;
 
   const content = (
-    <div
+    <div data-tour="early-warning-banner"
       className={`rounded-2xl border border-slate-200 border-l-4 bg-white p-5 shadow-sm sm:p-6 ${accent.borderLeft}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
