@@ -21,6 +21,7 @@ import {
   FieldError,
   FloatingAddButton,
   MobileEntityCard,
+  MotionModal,
   NumberInput,
   SkeletonDashboard,
   StatusIndicator,
@@ -563,20 +564,19 @@ export const SekretarisContactPage: React.FC = () => {
       <FloatingAddButton label="Catat Kredit Bank" onClick={() => openNewModal()} />
 
       {/* Modal Tambah / Edit Koordinasi Kredit */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setIsModalOpen(false)}
+      <MotionModal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-white p-6 text-sm shadow-2xl sm:rounded-3xl sm:p-8"
+        ariaLabel={editingItem ? 'Perbarui Koordinasi Kredit Bank' : 'Catat Koordinasi Kredit Bank'}
+      >
+        <form
+          data-tour="keuangan-kredit-form"
+          onSubmit={handleSave}
+          noValidate
+          className="space-y-6"
         >
-          <form
-            data-tour="keuangan-kredit-form"
-            onSubmit={handleSave}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-white p-6 text-sm shadow-2xl space-y-6 sm:rounded-3xl sm:p-8"
-          >
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
@@ -803,21 +803,21 @@ export const SekretarisContactPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
 
       {/* Modal Tambah / Edit Mitra Bank Dinamis (KEU-07) */}
-      {isBankModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setIsBankModalOpen(false)}
+      <MotionModal
+        open={isBankModalOpen}
+        onClose={() => setIsBankModalOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl sm:p-8"
+        ariaLabel={editingBank ? `Edit ${editingBank.nama_bank}` : 'Tambah Mitra Bank Baru'}
+      >
+        <form
+          onSubmit={handleSaveBank}
+          noValidate
+          className="space-y-5"
         >
-          <form
-            onSubmit={handleSaveBank}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <h3 className="text-lg font-bold text-gray-900 sm:text-xl">
                 {editingBank ? `Edit ${editingBank.nama_bank}` : 'Tambah Mitra Bank Baru'}
@@ -890,8 +890,7 @@ export const SekretarisContactPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
     </div>
   );
 };
