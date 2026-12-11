@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { authService, type User } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { FieldError } from './FieldError';
+import { MotionModal } from './MotionModal';
 import { Eye, EyeOff, KeyRound, Loader2, ShieldAlert } from 'lucide-react';
 
 interface ForceChangePasswordModalProps {
@@ -56,10 +57,16 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/75 p-4 backdrop-blur-sm">
+    <MotionModal
+      open
+      closeOnBackdropClick={false}
+      backdropClassName="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/75 p-4 backdrop-blur-sm"
+      className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl text-sm"
+      ariaLabel="Atur Kata Sandi Pribadi"
+    >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-sm"
+        className="space-y-5"
       >
         <div className="flex items-start gap-3.5">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
@@ -143,6 +150,6 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
           </button>
         </div>
       </form>
-    </div>
+    </MotionModal>
   );
 };
