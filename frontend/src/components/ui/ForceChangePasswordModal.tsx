@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { authService, type User } from '../../services';
-import { extractApiError } from '../../lib/api';
+import { applyServerErrorsToForm, extractApiError } from '../../lib/api';
+import {
+  forceChangePasswordSchema,
+  type ForceChangePasswordValues,
+} from '../../lib/validationSchemas';
 import { FieldError } from './FieldError';
 import { MotionModal } from './MotionModal';
 import { Eye, EyeOff, KeyRound, Loader2, ShieldAlert } from 'lucide-react';
@@ -19,40 +25,33 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
   onSuccess,
   onLogout,
 }) => {
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ password?: string; confirm?: string }>({});
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const nextErrs: { password?: string; confirm?: string } = {};
-    if (password.length < 6) {
-      nextErrs.password = 'Kata sandi baru minimal 6 karakter.';
-    }
-    if (confirmPassword !== password) {
-      nextErrs.confirm = 'Konfirmasi kata sandi tidak sama.';
-    }
-    if (nextErrs.password || nextErrs.confirm) {
-      setFieldErrors(nextErrs);
-      return;
-    }
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm<ForceChangePasswordValues>({
+    resolver: zodResolver(forceChangePasswordSchema),
+    defaultValues: { password: '', password_confirmation: '' },
+  });
 
-    setFieldErrors({});
+  const onSubmit = async (values: ForceChangePasswordValues) => {
     setServerError(null);
-    setSubmitting(true);
     try {
       const updated = await authService.changePassword({
-        password,
-        password_confirmation: confirmPassword,
+        password: values.password,
+        password_confirmation: values.password_confirmation,
       });
       onSuccess(updated);
     } catch (err: unknown) {
-      setServerError(extractApiError(err, 'Gagal memperbarui kata sandi.'));
-    } finally {
-      setSubmitting(false);
+      if (
+        !applyServerErrorsToForm(err, setError, ['password', 'password_confirmation'])
+      ) {
+        setServerError(extractApiError(err, 'Gagal memperbarui kata sandi.'));
+      }
     }
   };
 
@@ -65,7 +64,8 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
       ariaLabel="Atur Kata Sandi Pribadi"
     >
       <form
-        onSubmit={handleSubmit}
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
         className="space-y-5"
       >
         <div className="flex items-start gap-3.5">
@@ -94,11 +94,7 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                }}
+                {...register('password')}
                 placeholder="Minimal 6 karakter"
                 className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 pr-10 focus:border-[#245EDF] focus:bg-white focus:outline-none"
               />
@@ -111,7 +107,7 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
                 {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <FieldError message={fieldErrors.password} />
+            <FieldError message={errors.password?.message} />
           </div>
 
           <div>
@@ -120,15 +116,11 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
             </label>
             <input
               type={showPass ? 'text' : 'password'}
-              value={confirmPassword}
-              onChange={(e) => {
-                setConfirmPassword(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, confirm: undefined }));
-              }}
+              {...register('password_confirmation')}
               placeholder="Ketik ulang kata sandi baru"
               className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3.5 py-2.5 focus:border-[#245EDF] focus:bg-white focus:outline-none"
             />
-            <FieldError message={fieldErrors.confirm} />
+            <FieldError message={errors.password_confirmation?.message} />
           </div>
         </div>
 
@@ -142,10 +134,10 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
           </button>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={isSubmitting}
             className="inline-flex items-center gap-2 rounded-full bg-[#245EDF] px-6 py-2.5 font-semibold text-white hover:bg-blue-600 disabled:opacity-60"
           >
-            {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             <span>Simpan &amp; Lanjutkan</span>
           </button>
         </div>
