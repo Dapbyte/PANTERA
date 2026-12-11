@@ -924,3 +924,18 @@ export interface NotificationSummary {
   counts: Record<NotificationModule, number>;
   sync_version: string;
 }
+
+export interface Vendor {
+  id_vendor: number;
+  nama_vendor: string;
+  kontak: string | null;
+  catatan: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface StoreVendorPayload {
+  nama_vendor: string;
+  kontak?: string | null;
+  catatan?: string | null;
+}
