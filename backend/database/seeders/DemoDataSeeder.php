@@ -16,6 +16,7 @@ use App\Models\RiwayatRevisiMaterial;
 use App\Models\Termin;
 use App\Models\TransaksiPembelian;
 use App\Models\User;
+use App\Models\Vendor;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -535,6 +536,21 @@ class DemoDataSeeder extends Seeder
             ]
         );
 
+        // 5b. Master Vendor Material
+        foreach ([
+            ['nama_vendor' => 'PT Citicon Nusantara', 'kontak' => '031-8471200'],
+            ['nama_vendor' => 'PT Varia Usaha Beton', 'kontak' => '031-3981122'],
+            ['nama_vendor' => 'CV Baja Nusantara Abadi', 'kontak' => '031-7490011'],
+            ['nama_vendor' => 'PT Elektro Utama', 'kontak' => '031-5342211'],
+            ['nama_vendor' => 'PT Schneider Partner Surabaya', 'kontak' => '031-5618899'],
+            ['nama_vendor' => 'PT Kabelindo Murni', 'kontak' => '031-8912233'],
+        ] as $vendorRow) {
+            Vendor::query()->updateOrCreate(
+                ['nama_vendor' => $vendorRow['nama_vendor']],
+                ['kontak' => $vendorRow['kontak']]
+            );
+        }
+
         // 6. Request Material (Semua 4 tahap persetujuan) + Item Material + Riwayat Revisi + PO
         $req1 = RequestMaterial::query()->updateOrCreate(
             ['no_request' => 'REQ-2026-001'],
@@ -556,7 +572,7 @@ class DemoDataSeeder extends Seeder
             'id_request' => $req1->id_request,
             'nama_material' => 'Bata Ringan AAC 10 cm',
             'volume' => 45,
-            'satuan' => 'm3',
+            'satuan' => 'm³',
             'estimasi_harga' => null,
             'ketersediaan_vendor' => true,
             'vendor_nama' => 'PT Citicon Nusantara',
@@ -594,7 +610,7 @@ class DemoDataSeeder extends Seeder
             'id_request' => $req2->id_request,
             'nama_material' => 'Beton Ready-Mix Fs 45',
             'volume' => 150,
-            'satuan' => 'm3',
+            'satuan' => 'm³',
             'estimasi_harga' => 1350000,
             'ketersediaan_vendor' => true,
             'vendor_nama' => 'PT Varia Usaha Beton',
