@@ -36,7 +36,9 @@ import {
 
 export const DirekturProyekPage: React.FC = () => {
   const [monitoringProjectId, setMonitoringProjectId] = useUrlId('pantau');
-  const [statusFilter, setStatusFilter] = useState<'Aktif' | 'Selesai' | 'Semua'>('Aktif');
+  const [statusFilter, setStatusFilter] = useState<
+    'Aktif' | 'Selesai' | 'Menunggu Keuangan' | 'Semua'
+  >('Aktif');
 
   const {
     data: projects = [],
@@ -47,9 +49,11 @@ export const DirekturProyekPage: React.FC = () => {
     queryFn: () => projectService.getProjects(),
   });
 
-  const filteredProjects = projects.filter((item) =>
-    statusFilter === 'Semua' ? true : item.status_proyek === statusFilter
-  );
+  const filteredProjects = projects.filter((item) => {
+    if (statusFilter === 'Semua') return true;
+    if (statusFilter === 'Menunggu Keuangan') return !item.ringkasan_rab;
+    return item.status_proyek === statusFilter;
+  });
 
   const monitoringProject =
     monitoringProjectId !== null
@@ -123,14 +127,17 @@ export const DirekturProyekPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="w-full sm:w-48">
+        <div className="w-full sm:w-52">
           <CustomSelect
             ariaLabel="Filter status proyek"
             value={statusFilter}
-            onChange={(val) => setStatusFilter(val as 'Aktif' | 'Selesai' | 'Semua')}
+            onChange={(val) =>
+              setStatusFilter(val as 'Aktif' | 'Selesai' | 'Menunggu Keuangan' | 'Semua')
+            }
             options={[
               { value: 'Aktif', label: 'Proyek Aktif' },
               { value: 'Selesai', label: 'Proyek Selesai' },
+              { value: 'Menunggu Keuangan', label: 'Menunggu Keuangan' },
               { value: 'Semua', label: 'Semua Status' },
             ]}
           />
