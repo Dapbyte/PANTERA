@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   userService,
@@ -21,6 +23,7 @@ import {
   ErrorAlert,
   FieldError,
   FloatingAddButton,
+  MotionModal,
   MobileEntityCard,
   SearchInput,
   SkeletonTable,
@@ -63,6 +66,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
   const queryClient = useQueryClient();
   const { confirm, showToast } = useUiFeedback();
   const { triggerSyncNow } = useRealtimeSync();
+  const isDesktop = useIsDesktop();
 
   const {
     data: users = [],
@@ -448,12 +452,15 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
         clearAriaLabel="Hapus pencarian"
         placeholder="Cari nama, email, divisi, lokasi, atau nomor kontak..."
         rightSlot={
-          <button
+          <motion.button
             ref={filterBtnRef}
             type="button"
             aria-label="Filter pengguna"
             aria-haspopup="dialog"
             aria-expanded={isFilterOpen}
+            whileHover={isDesktop ? { scale: 1.06 } : undefined}
+            whileTap={isDesktop ? { scale: 0.94 } : undefined}
+            transition={DESKTOP_BUTTON_SPRING}
             onClick={() => setIsFilterOpen((prev) => !prev)}
             className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
               isFilterOpen || activeCheckboxCount > 0
@@ -467,19 +474,25 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 {activeCheckboxCount}
               </span>
             )}
-          </button>
+          </motion.button>
         }
       />
 
-      {isFilterOpen &&
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            ref={filterPopoverRef}
-            role="dialog"
-            aria-label="Filter Peran dan Status Pengguna"
-            style={{ top: filterCoords.top, left: filterCoords.left }}
-            className="fixed z-[90] w-80 max-w-[calc(100vw-24px)] rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_50px_rgba(15,23,42,0.18)] space-y-5"
-          >
+          <AnimatePresence>
+            {isFilterOpen && (
+              <motion.div
+                ref={filterPopoverRef}
+                initial={isDesktop ? { opacity: 0, y: -8, scale: 0.97 } : false}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={isDesktop ? { opacity: 0, y: -6, scale: 0.97 } : undefined}
+                transition={DESKTOP_SPRING}
+                role="dialog"
+                aria-label="Filter Peran dan Status Pengguna"
+                style={{ top: filterCoords.top, left: filterCoords.left }}
+                className="fixed z-[90] w-80 max-w-[calc(100vw-24px)] rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_20px_50px_rgba(15,23,42,0.18)] space-y-5"
+              >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-slate-900">Filter Pengguna</h3>
               <button
@@ -552,7 +565,9 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 Terapkan
               </button>
             </div>
-          </div>,
+          </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
 
@@ -884,17 +899,18 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
       <FloatingAddButton label="Tambah Pengguna" onClick={openCreateModal} />
 
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setIsModalOpen(false)}
+      <MotionModal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        backdropClassName="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl sm:max-w-2xl sm:p-8"
+        ariaLabel={editingUser ? `Edit Pengguna — ${editingUser.nama}` : 'Tambah Pengguna Baru'}
+      >
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="space-y-5"
         >
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:max-w-2xl sm:p-8"
-          >
             <div className="flex items-center justify-between border-b border-gray-100 pb-4">
               <h3 className="text-lg font-bold text-gray-900 sm:text-xl">
                 {editingUser ? `Edit Pengguna — ${editingUser.nama}` : 'Tambah Pengguna Baru'}
@@ -1031,18 +1047,17 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </MotionModal>
 
-      {createdCredential && (
-        <div
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
-          onClick={() => setCreatedCredential(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
+      <MotionModal
+        open={Boolean(createdCredential)}
+        onClose={() => setCreatedCredential(null)}
+        backdropClassName="fixed inset-0 z-[65] flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm"
+        className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
+        ariaLabel="Akun Berhasil Dibuat"
+      >
+        {createdCredential && (
+          <>
             <div className="flex items-center gap-3.5">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
                 <KeyRound className="h-6 w-6" />
@@ -1091,15 +1106,21 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 Selesai
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
       <AssignPmModal target={assignTarget} onClose={() => setAssignTarget(null)} />
 
       {/* Modal Penjelasan Penghapusan Ditolak + Opsi Nonaktifkan */}
-      {deleteBlockedModal && (
-        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-sm shadow-2xl">
+      <MotionModal
+        open={Boolean(deleteBlockedModal)}
+        onClose={() => setDeleteBlockedModal(null)}
+        backdropClassName="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+        className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-sm shadow-2xl"
+        ariaLabel="Akun Tidak Dapat Dihapus Permanen"
+      >
+        {deleteBlockedModal && (
+          <>
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
                 <AlertCircle className="h-5 w-5" />
@@ -1136,9 +1157,9 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                 </button>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </MotionModal>
     </div>
   );
 };
