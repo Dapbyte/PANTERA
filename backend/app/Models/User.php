@@ -191,6 +191,46 @@ class User extends Authenticatable
     }
 
     /**
+     * Relasi ke Request Material yang diperiksa oleh Keuangan.
+     */
+    public function materialDiperiksaKeuangan(): HasMany
+    {
+        return $this->hasMany(RequestMaterial::class, 'id_validator', 'id_pengguna');
+    }
+
+    /**
+     * Relasi ke Request Material yang disetujui oleh Direktur.
+     */
+    public function materialDisetujuiDirektur(): HasMany
+    {
+        return $this->hasMany(RequestMaterial::class, 'id_direktur', 'id_pengguna');
+    }
+
+    /**
+     * Relasi ke Transaksi Pembelian yang disetujui oleh user ini.
+     */
+    public function transaksiPembelian(): HasMany
+    {
+        return $this->hasMany(TransaksiPembelian::class, 'id_direktur', 'id_pengguna');
+    }
+
+    /**
+     * Relasi ke Fasilitas Kredit yang dicatat oleh user ini.
+     */
+    public function fasilitasKredit(): HasMany
+    {
+        return $this->hasMany(FasilitasKredit::class, 'id_pencatat', 'id_pengguna');
+    }
+
+    /**
+     * Relasi ke Riwayat Revisi Material yang dibuat oleh user ini.
+     */
+    public function riwayatRevisiMaterial(): HasMany
+    {
+        return $this->hasMany(RiwayatRevisiMaterial::class, 'id_pengguna', 'id_pengguna');
+    }
+
+    /**
      * Relasi ke status pembacaan notifikasi per modul.
      */
     public function notifikasiBaca(): HasMany
