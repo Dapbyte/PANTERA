@@ -303,7 +303,7 @@ export interface ArsipDokumen {
   id_arsip: number;
   id_proyek: number;
   id_pencatat: number;
-  nomor_surat: string;
+  nomor_surat: string | null;
   jenis_transaksi: string;
   pihak_penyedia: string;
   kode_arsip: string;
@@ -323,7 +323,7 @@ export interface ArsipDokumen {
 
 export interface StoreArsipPayload {
   id_proyek: number;
-  nomor_surat: string;
+  nomor_surat?: string | null;
   jenis_transaksi: string;
   pihak_penyedia: string;
   kode_arsip?: string;

@@ -15,6 +15,7 @@ import {
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatTanggal } from '../../lib/formatters';
+import { validateImageFiles } from '../../lib/fileValidation';
 import {
   FeedPhotoCollage,
   MultiPhotoPicker,
@@ -24,15 +25,18 @@ import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
   CustomSelect,
+  ErrorAlert,
   FieldError,
   NumberInput,
+  PaginationBar,
   SkeletonTable,
   StatusIndicator,
+  UploadPhotoProgressOverlay,
+  type UploadProgressState,
   WheelDatePicker,
 } from '../../components/ui';
 import { WeatherForecastWidget } from '../../components/admin/WeatherForecastWidget';
 import {
-  AlertCircle,
   Building2,
   Calendar,
   CheckCircle2,
@@ -74,6 +78,18 @@ export const AdminKendalaPage: React.FC = () => {
   const [deskripsi, setDeskripsi] = useState('');
   const [estimasiHari, setEstimasiHari] = useState(1);
   const [fotos, setFotos] = useState<File[]>([]);
+  const [uploadingKendala, setUploadingKendala] = useState<{
+    judul: string;
+    deskripsi: string;
+    kategori: KategoriKendala;
+    keparahan: TingkatKeparahan;
+    tanggal: string;
+    estimasi: number;
+    picName: string;
+    projectLabel: string;
+    previewUrls: string[];
+    progress: UploadProgressState;
+  } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{
     judul?: string;
     deskripsi?: string;
@@ -124,21 +140,54 @@ export const AdminKendalaPage: React.FC = () => {
       return;
     }
 
+    const fileErr = validateImageFiles(fotos);
+    if (fileErr) {
+      setError(fileErr);
+      return;
+    }
+
     setFieldErrors({});
     setSubmitting(true);
     setError(null);
 
-    try {
-      const res = await kendalaService.create(selectedProjectId, {
-        judul_kendala: judulKendala.trim(),
-        kategori_kendala: kategori,
-        tingkat_keparahan: keparahan,
-        tanggal_kejadian: tanggalKejadian,
-        deskripsi_kendala: deskripsi.trim(),
-        estimasi_hari_tertunda: estimasiHari,
-        penanggung_jawab: currentUser?.nama || undefined,
-        fotos,
+    const totalBytes = fotos.reduce((acc, f) => acc + f.size, 0);
+    const previewUrls = fotos.map((f) => URL.createObjectURL(f));
+    if (fotos.length > 0) {
+      setUploadingKendala({
+        judul: judulKendala.trim(),
+        deskripsi: deskripsi.trim(),
+        kategori,
+        keparahan,
+        tanggal: tanggalKejadian,
+        estimasi: estimasiHari,
+        picName: currentUser?.nama || 'Project Manager',
+        projectLabel: selectedProject
+          ? `${selectedProject.kode_proyek} — ${selectedProject.nama_proyek}`
+          : '-',
+        previewUrls,
+        progress: { loaded: 0, total: totalBytes, remainingBytes: totalBytes, percent: 0 },
       });
+      setKendalaPage(1);
+      setActiveTab('riwayat');
+    }
+
+    try {
+      const res = await kendalaService.create(
+        selectedProjectId,
+        {
+          judul_kendala: judulKendala.trim(),
+          kategori_kendala: kategori,
+          tingkat_keparahan: keparahan,
+          tanggal_kejadian: tanggalKejadian,
+          deskripsi_kendala: deskripsi.trim(),
+          estimasi_hari_tertunda: estimasiHari,
+          penanggung_jawab: currentUser?.nama || undefined,
+          fotos,
+        },
+        (progress) => {
+          setUploadingKendala((prev) => (prev ? { ...prev, progress } : prev));
+        }
+      );
       setJudulKendala('');
       setDeskripsi('');
       setFotos([]);
@@ -154,6 +203,8 @@ export const AdminKendalaPage: React.FC = () => {
     } catch (err: unknown) {
       setError(extractApiError(err, 'Gagal melaporkan kendala proyek.'));
     } finally {
+      previewUrls.forEach((u) => URL.revokeObjectURL(u));
+      setUploadingKendala(null);
       setSubmitting(false);
     }
   };
@@ -209,12 +260,7 @@ export const AdminKendalaPage: React.FC = () => {
         loading={Boolean(selectedProjectId) && loadingEw}
       />
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <ErrorAlert message={error} />
 
       {/* Unified Single Card dengan Top Tab Navbar */}
       <div className="rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -305,13 +351,88 @@ export const AdminKendalaPage: React.FC = () => {
           {activeTab === 'riwayat' ? (
             loadingKendala ? (
               <SkeletonTable rows={3} cols={2} />
-            ) : kendalaList.length === 0 ? (
+            ) : kendalaList.length === 0 && !uploadingKendala ? (
               <div className="rounded-xl border border-gray-100 bg-slate-50 p-8 text-center text-xs text-gray-500">
                 Belum ada laporan kendala pada proyek ini. Gunakan tab{' '}
                 <strong>Lapor Kendala Baru</strong> untuk menambahkan laporan.
               </div>
             ) : (
               <div className="mx-auto max-w-3xl space-y-4">
+                {uploadingKendala && (
+                  <article className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm">
+                    <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 sm:px-5 sm:pt-4">
+                      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF] text-xs font-bold text-white sm:h-10 sm:w-10">
+                          {uploadingKendala.picName
+                            .split(/\s+/)
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((p) => p[0]?.toUpperCase() ?? '')
+                            .join('') || 'PM'}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-gray-900 sm:text-sm">
+                              {uploadingKendala.picName}
+                            </span>
+                            <StatusIndicator label="Mengunggah" tone="info" size="xs" />
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-gray-600 sm:text-xs">
+                            <span className="inline-flex shrink-0 items-center gap-1">
+                              <Calendar className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                              <span>{formatTanggal(uploadingKendala.tanggal)}</span>
+                            </span>
+                            <span className="inline-flex min-w-0 items-center gap-1">
+                              <Building2 className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                              <span className="truncate">{uploadingKendala.projectLabel}</span>
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 px-3.5 py-3 sm:px-5 sm:py-3.5">
+                      <h4 className="text-sm font-bold text-gray-900 sm:text-base">
+                        {uploadingKendala.judul}
+                      </h4>
+                      <p className="whitespace-pre-line text-xs leading-relaxed text-gray-800 sm:text-sm">
+                        {uploadingKendala.deskripsi}
+                      </p>
+                    </div>
+
+                    {uploadingKendala.previewUrls.length > 0 && (
+                      <div
+                        className={`grid gap-1 bg-slate-100 ${
+                          uploadingKendala.previewUrls.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                        }`}
+                      >
+                        {uploadingKendala.previewUrls.slice(0, 4).map((url, idx) => (
+                          <div
+                            key={url}
+                            className="relative aspect-video overflow-hidden bg-slate-900"
+                          >
+                            <img
+                              src={url}
+                              alt={`Mengunggah foto ${idx + 1}`}
+                              className="h-full w-full scale-105 object-cover blur-xs"
+                            />
+                            <UploadPhotoProgressOverlay progress={uploadingKendala.progress} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-3.5 py-2.5 text-[11px] text-gray-700 sm:px-5 sm:text-xs">
+                      <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-gray-700">
+                        {uploadingKendala.keparahan} ({uploadingKendala.kategori})
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 font-semibold text-white">
+                        <Clock className="h-3 w-3 text-white" />
+                        <span>Estimasi tertunda: {uploadingKendala.estimasi} hari</span>
+                      </span>
+                    </div>
+                  </article>
+                )}
                 {(() => {
                   const activeTotal = kendalaList
                     .filter((item) => item.status_penanganan === 'Aktif')
@@ -359,7 +480,7 @@ export const AdminKendalaPage: React.FC = () => {
                           >
                             <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 sm:px-5 sm:pt-4">
                               <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF]/10 text-xs font-bold text-[#245EDF] sm:h-10 sm:w-10">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF] text-xs font-bold text-white sm:h-10 sm:w-10">
                                   {picInitials || 'PM'}
                                 </div>
                                 <div className="min-w-0">
@@ -418,8 +539,8 @@ export const AdminKendalaPage: React.FC = () => {
                               <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-gray-700">
                                 {k.tingkat_keparahan} ({k.kategori_kendala})
                               </span>
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800">
-                                <Clock className="h-3 w-3 text-amber-600" />
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 font-semibold text-white">
+                                <Clock className="h-3 w-3 text-white" />
                                 <span>Estimasi tertunda: {k.estimasi_hari_tertunda} hari</span>
                               </span>
                             </div>
@@ -434,44 +555,11 @@ export const AdminKendalaPage: React.FC = () => {
                         );
                       })}
 
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-slate-50/70 px-4 py-3 text-xs sm:text-sm">
-                        <span className="font-medium text-gray-700">
-                          Halaman {safePage} dari {totalPages}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            disabled={safePage <= 1}
-                            onClick={() => setKendalaPage((p) => Math.max(1, p - 1))}
-                            className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            Sebelumnya
-                          </button>
-                          {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                            <button
-                              key={pageNum}
-                              type="button"
-                              onClick={() => setKendalaPage(pageNum)}
-                              aria-current={pageNum === safePage ? 'page' : undefined}
-                              className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition ${
-                                pageNum === safePage
-                                  ? 'bg-[#245EDF] text-white shadow-sm'
-                                  : 'border border-gray-200 bg-white text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF]'
-                              }`}
-                            >
-                              {pageNum}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            disabled={safePage >= totalPages}
-                            onClick={() => setKendalaPage((p) => Math.min(totalPages, p + 1))}
-                            className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            Berikutnya
-                          </button>
-                        </div>
-                      </div>
+                      <PaginationBar
+                        page={safePage}
+                        totalPages={totalPages}
+                        onPageChange={setKendalaPage}
+                      />
                     </div>
                   );
                 })()}

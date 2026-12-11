@@ -19,6 +19,7 @@ import {
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatTanggal } from '../../lib/formatters';
+import { validateDocumentFile, validateImageFiles } from '../../lib/fileValidation';
 import { EarlyWarningStatusBanner } from '../../components/common/EarlyWarningVisuals';
 import { MaterialRequestModal } from '../../components/admin/MaterialRequestModal';
 import { WeatherForecastWidget } from '../../components/admin/WeatherForecastWidget';
@@ -35,12 +36,17 @@ import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
   BackButton,
   CustomSelect,
+  ErrorAlert,
   FieldError,
   FloatingAddButton,
   NumberInput,
+  PaginationBar,
   SkeletonDashboard,
   StatusIndicator,
+  UploadPhotoProgressOverlay,
+  UploadProgressBar,
   WheelDatePicker,
+  type UploadProgressState,
 } from '../../components/ui';
 import {
   getMaterialApprovalProps,
@@ -49,7 +55,6 @@ import {
 } from '../../lib/statusMaps';
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
   Calendar,
   CheckCircle2,
@@ -121,6 +126,13 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
   const [fotosProgres, setFotosProgres] = useState<File[]>([]);
   const [submittingProgres, setSubmittingProgres] = useState(false);
   const [progresErrs, setProgresErrs] = useState<{ deskripsi?: string }>({});
+  const [uploadingProgres, setUploadingProgres] = useState<{
+    tanggal: string;
+    capaian: number;
+    deskripsi: string;
+    previewUrls: string[];
+    progress: UploadProgressState;
+  } | null>(null);
 
   // Modal request material
   const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false);
@@ -128,6 +140,11 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
   // Termin upload & inline preview state
   const [busyDocType, setBusyDocType] = useState<string | null>(null);
+  const [terminUploadProgress, setTerminUploadProgress] = useState<{
+    jenisDokumen: string;
+    fileName: string;
+    progress: UploadProgressState;
+  } | null>(null);
   const [isProgressPhotoPickerOpen, setIsProgressPhotoPickerOpen] = useState(false);
   const [previewTerminDoc, setPreviewTerminDoc] = useState<{
     idTermin: number;
@@ -309,16 +326,43 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       return;
     }
 
+    const fileErr = validateImageFiles(fotosProgres);
+    if (fileErr) {
+      setError(fileErr);
+      return;
+    }
+
     setProgresErrs({});
     setSubmittingProgres(true);
     setError(null);
-    try {
-      const res = await progressService.create(proyekId, {
-        tanggal_lapor: tanggalLapor,
-        persentase_realisasi: capaian,
-        deskripsi_pekerjaan: deskripsi.trim(),
-        fotos: fotosProgres,
+
+    const totalBytes = fotosProgres.reduce((acc, f) => acc + f.size, 0);
+    const previewUrls = fotosProgres.map((f) => URL.createObjectURL(f));
+    if (fotosProgres.length > 0) {
+      setUploadingProgres({
+        tanggal: tanggalLapor,
+        capaian,
+        deskripsi: deskripsi.trim(),
+        previewUrls,
+        progress: { loaded: 0, total: totalBytes, remainingBytes: totalBytes, percent: 0 },
       });
+      setProgresPage(1);
+      setProgresTab('riwayat');
+    }
+
+    try {
+      const res = await progressService.create(
+        proyekId,
+        {
+          tanggal_lapor: tanggalLapor,
+          persentase_realisasi: capaian,
+          deskripsi_pekerjaan: deskripsi.trim(),
+          fotos: fotosProgres,
+        },
+        (progress) => {
+          setUploadingProgres((prev) => (prev ? { ...prev, progress } : prev));
+        }
+      );
       setMilestones(res.milestone_tercapai);
       setDeskripsi('');
       setFotosProgres([]);
@@ -332,24 +376,43 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
     } catch (err: unknown) {
       setError(extractApiError(err, 'Gagal menyimpan laporan progres fisik.'));
     } finally {
+      previewUrls.forEach((u) => URL.revokeObjectURL(u));
+      setUploadingProgres(null);
       setSubmittingProgres(false);
     }
   };
 
   const handleUploadDokumenTermin = async (jenisDokumen: string, file: File | null) => {
     if (!file || !selectedTerminId) return;
+    const fileErr = validateDocumentFile(file);
+    if (fileErr) {
+      setError(fileErr);
+      return;
+    }
     setBusyDocType(jenisDokumen);
+    setTerminUploadProgress({
+      jenisDokumen,
+      fileName: file.name,
+      progress: { loaded: 0, total: file.size, remainingBytes: file.size, percent: 0 },
+    });
     setError(null);
     try {
-      await terminService.uploadDokumen(selectedTerminId, {
-        jenis_dokumen: jenisDokumen,
-        file_dokumen: file,
-      });
+      await terminService.uploadDokumen(
+        selectedTerminId,
+        {
+          jenis_dokumen: jenisDokumen,
+          file_dokumen: file,
+        },
+        (progress) => {
+          setTerminUploadProgress((prev) => (prev ? { ...prev, progress } : prev));
+        }
+      );
       showToast({ type: 'success', message: 'Dokumen termin berhasil diunggah.' });
       await invalidateProjectData();
     } catch (err: unknown) {
       setError(extractApiError(err, 'Gagal mengunggah dokumen termin.'));
     } finally {
+      setTerminUploadProgress(null);
       setBusyDocType(null);
     }
   };
@@ -498,12 +561,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
         </div>
       )}
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      <ErrorAlert message={error} />
 
       {milestones.length > 0 && (
         <div className="space-y-1 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
@@ -576,7 +634,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                 className="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md"
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
                     <Activity className="h-5 w-5" />
                   </div>
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-gray-700">
@@ -606,7 +664,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                 }`}
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
                     {siapKeuangan ? <Package className="h-5 w-5" /> : <Lock className="h-5 w-5 text-amber-600" />}
                   </div>
                   <div className="flex items-center gap-1">
@@ -649,7 +707,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                 }`}
               >
                 <div className="flex w-full items-start justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
                     {siapKeuangan ? (
                       <FileCheck2 className="h-5 w-5" />
                     ) : (
@@ -760,7 +818,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
             <div className="p-3.5 sm:p-6">
               {progresTab === 'riwayat' ? (
-                progressList.length === 0 ? (
+                progressList.length === 0 && !uploadingProgres ? (
                   <div className="rounded-xl border border-gray-100 bg-slate-50 p-8 text-center text-xs text-gray-500 sm:text-sm">
                     Belum ada laporan progres fisik pada proyek ini. Gunakan tab{' '}
                     <strong>Form Laporan Progres Kerjaan</strong> untuk menambahkan laporan.
@@ -775,6 +833,64 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
                     return (
                       <div className="mx-auto max-w-3xl space-y-4">
+                        {uploadingProgres && (
+                          <article className="overflow-hidden rounded-2xl border border-blue-200 bg-white shadow-sm">
+                            <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 sm:px-5 sm:pt-4">
+                              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF] text-xs font-bold text-white sm:h-10 sm:w-10">
+                                  PM
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-xs font-bold text-gray-900 sm:text-sm">
+                                      {detail?.proyek.pembuat?.nama || 'Project Manager'}
+                                    </span>
+                                    <span className="rounded-full bg-[#245EDF] px-2.5 py-0.5 text-[11px] font-bold text-white">
+                                      Realisasi {uploadingProgres.capaian}%
+                                    </span>
+                                    <StatusIndicator label="Mengunggah" tone="info" size="xs" />
+                                  </div>
+                                  <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-gray-600 sm:text-xs">
+                                    <Calendar className="h-3 w-3 shrink-0 text-[#245EDF]" />
+                                    <span>{formatTanggal(uploadingProgres.tanggal)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="px-3.5 py-3 sm:px-5 sm:py-3.5">
+                              <p className="whitespace-pre-line text-xs leading-relaxed text-gray-800 sm:text-sm">
+                                {uploadingProgres.deskripsi}
+                              </p>
+                            </div>
+
+                            {uploadingProgres.previewUrls.length > 0 && (
+                              <div
+                                className={`grid gap-1 bg-slate-100 ${
+                                  uploadingProgres.previewUrls.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+                                }`}
+                              >
+                                {uploadingProgres.previewUrls.slice(0, 4).map((url, idx) => (
+                                  <div
+                                    key={url}
+                                    className="relative aspect-video overflow-hidden bg-slate-900"
+                                  >
+                                    <img
+                                      src={url}
+                                      alt={`Mengunggah foto progres ${idx + 1}`}
+                                      className="h-full w-full scale-105 object-cover blur-xs"
+                                    />
+                                    <UploadPhotoProgressOverlay progress={uploadingProgres.progress} />
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-between border-t border-gray-100 px-3.5 py-2.5 text-[11px] text-gray-600 sm:px-5 sm:text-xs">
+                              <span>{uploadingProgres.previewUrls.length} foto sedang diunggah</span>
+                            </div>
+                          </article>
+                        )}
                         {visibleItems.map((prog) => {
                           const fotoPaths = normalizeFotoPaths(prog);
                           const reporterName =
@@ -793,7 +909,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                             >
                               <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 sm:px-5 sm:pt-4">
                                 <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF]/10 text-xs font-bold text-[#245EDF] sm:h-10 sm:w-10">
+                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#245EDF] text-xs font-bold text-white sm:h-10 sm:w-10">
                                     {initials || 'PM'}
                                   </div>
                                   <div className="min-w-0">
@@ -801,7 +917,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                                       <span className="text-xs font-bold text-gray-900 sm:text-sm">
                                         {reporterName}
                                       </span>
-                                      <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-[#245EDF]">
+                                      <span className="rounded-full bg-[#245EDF] px-2.5 py-0.5 text-[11px] font-bold text-white">
                                         Realisasi {prog.persentase_realisasi}%
                                       </span>
                                     </div>
@@ -833,44 +949,11 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                           );
                         })}
 
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-slate-50/70 px-4 py-3 text-xs sm:text-sm">
-                          <span className="font-medium text-gray-700">
-                            Halaman {safePage} dari {totalPages}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={safePage <= 1}
-                              onClick={() => setProgresPage((p) => Math.max(1, p - 1))}
-                              className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              Sebelumnya
-                            </button>
-                            {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
-                              <button
-                                key={pageNum}
-                                type="button"
-                                onClick={() => setProgresPage(pageNum)}
-                                aria-current={pageNum === safePage ? 'page' : undefined}
-                                className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition ${
-                                  pageNum === safePage
-                                    ? 'bg-[#245EDF] text-white shadow-sm'
-                                    : 'border border-gray-200 bg-white text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF]'
-                                }`}
-                              >
-                                {pageNum}
-                              </button>
-                            ))}
-                            <button
-                              type="button"
-                              disabled={safePage >= totalPages}
-                              onClick={() => setProgresPage((p) => Math.min(totalPages, p + 1))}
-                              className="min-h-[36px] rounded-full border border-gray-200 bg-white px-3.5 py-1 text-xs font-semibold text-gray-700 hover:border-[#245EDF] hover:text-[#245EDF] disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              Berikutnya
-                            </button>
-                          </div>
-                        </div>
+                        <PaginationBar
+                          page={safePage}
+                          totalPages={totalPages}
+                          onPageChange={setProgresPage}
+                        />
                       </div>
                     );
                   })()
@@ -1246,6 +1329,14 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                       size="xs"
                     />
                   </div>
+                  {terminUploadProgress && terminUploadProgress.jenisDokumen === dok.jenis_dokumen && (
+                    <div className="w-full basis-full">
+                      <UploadProgressBar
+                        progress={terminUploadProgress.progress}
+                        fileName={terminUploadProgress.fileName}
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })}

@@ -9,6 +9,7 @@ use App\Models\DokumenTermin;
 use App\Models\Proyek;
 use App\Models\Termin;
 use App\Models\User;
+use App\Services\PersistentFileService;
 use App\Services\TerminService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -166,7 +167,7 @@ class TerminController extends Controller
             return $this->errorResponse('Dokumen tidak ditemukan pada termin ini.', 404);
         }
 
-        if (! $dokumen->path_file || ! Storage::disk('public')->exists($dokumen->path_file)) {
+        if (! $dokumen->path_file || ! app(PersistentFileService::class)->ensureLocal($dokumen->path_file)) {
             return $this->errorResponse('Berkas dokumen termin tidak ditemukan.', 404);
         }
 

@@ -35,10 +35,12 @@ class StoreProgresRequest extends FormRequest
             'persentase_realisasi.between' => 'Persentase capaian harus antara 0 sampai 100.',
             'deskripsi_pekerjaan.required' => 'Deskripsi pekerjaan wajib diisi.',
             'foto.mimes' => 'Format foto harus berupa JPG, JPEG, atau PNG.',
-            'foto.max' => 'Ukuran foto maksimal 10 MB.',
+            'foto.max' => 'Ukuran foto melebihi batas maksimal 10 MB.',
+            'foto.uploaded' => 'Ukuran foto melebihi batas maksimal 10 MB.',
             'fotos.max' => 'Maksimal 10 foto yang dapat diunggah sekaligus.',
             'fotos.*.mimes' => 'Semua foto harus berformat JPG, JPEG, atau PNG.',
-            'fotos.*.max' => 'Ukuran setiap foto maksimal 10 MB.',
+            'fotos.*.max' => 'Ukuran setiap foto melebihi batas maksimal 10 MB.',
+            'fotos.*.uploaded' => 'Ukuran setiap foto melebihi batas maksimal 10 MB.',
         ];
     }
 }

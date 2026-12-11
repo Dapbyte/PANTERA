@@ -496,11 +496,13 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
         })}
       </div>
 
+      
       {/* Top Navbar Tabs dengan underline biru aktif (1.2 UI/UX) */}
       <div className="border-b border-gray-200">
         <div
           role="tablist"
           aria-label="Navigasi fitur pemantauan proyek"
+          data-tour="keuangan-detail-tabs"
           className="-mb-px flex items-center gap-6 overflow-x-auto px-1"
         >
           {(
@@ -516,6 +518,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             return (
               <button
                 key={tab.key}
+                data-tour={`keuangan-detail-${tab.key}`}
                 role="tab"
                 aria-selected={isActive}
                 type="button"
@@ -533,9 +536,11 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
         </div>
       </div>
 
+
       {/* TAB 0: KELOLA / LENGKAPI DATA KEUANGAN PROYEK */}
       {activeTab === 'keuangan' && detail?.proyek && (
         <form
+          data-tour="keuangan-form"
           onSubmit={handleSaveFinance}
           noValidate
           className="space-y-5 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
@@ -773,7 +778,11 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             </button>
           </div>
 
+          
+        <div data-tour="keuangan-status-peringatan">
           <EarlyWarningStatusBanner analysis={ew} />
+        </div>
+
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             <div className="space-y-1 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -831,7 +840,10 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           </div>
 
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            <div className="space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-7">
+          <div
+            data-tour="keuangan-kurva-s"
+            className="space-y-4 rounded-2xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-7"
+          >
               <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                 <h3 className="text-sm font-bold text-gray-800">
                   Kurva target vs realisasi fisik
@@ -942,11 +954,17 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
       )}
 
       {/* TAB 2: PROGRES FISIK & KENDALA LAPANGAN (2.1 / A4) */}
-      {activeTab === 'monitoring' && <ProjectMonitoringPanel proyekId={proyekId} />}
+      {activeTab === 'monitoring' && (
+        <div data-tour="keuangan-progres-kendala">
+          <ProjectMonitoringPanel proyekId={proyekId} />
+        </div>
+      )}
 
-      {/* TAB 3: BERKAS CHECKLIST (Preview Inline + Verifikasi oleh Keuangan) */}
+      {/* TAB 3: BERKAS CHECKLIST (Preview Inline + Verifikasi oleh Keuangan) */} 
       {activeTab === 'berkas' && checklist && (
-        <div className="space-y-5">
+        <div
+          data-tour="keuangan-berkas-checklist"
+          className="space-y-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
               <div className="text-[10px] font-semibold uppercase text-gray-400">Dokumen Wajib</div>
@@ -1024,7 +1042,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
                 <MobileEntityCard
                   key={dok.jenis_dokumen}
                   leading={
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#245EDF]">
+                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-white">
                       <FileCheck2 className="h-5 w-5" />
                     </div>
                   }
@@ -1231,8 +1249,11 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
       )}
 
       {/* TAB 3: PENAGIHAN & SP2D */}
-      {activeTab === 'penagihan' && selectedTermin && (
-        <div className="space-y-6 rounded-2xl border border-gray-100 bg-white p-6 text-xs shadow-sm sm:p-8">
+      
+{activeTab === 'penagihan' && selectedTermin && (
+  <div
+    data-tour="keuangan-penagihan-sp2d"
+    className="space-y-6 rounded-2xl border border-gray-100 bg-white p-6 text-xs shadow-sm sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-4">
             <div>
               <h3 className="text-sm font-bold text-gray-900">

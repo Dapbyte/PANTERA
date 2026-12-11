@@ -17,7 +17,6 @@ use App\Models\User;
 use App\Support\Tanggal;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class ProjectService
@@ -306,9 +305,10 @@ class ProjectService
             $proyek->delete();
         });
 
+        $persistentFiles = app(PersistentFileService::class);
         foreach ($filesToDelete as $path) {
-            if (is_string($path) && $path !== '' && Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
+            if (is_string($path) && $path !== '') {
+                $persistentFiles->delete($path);
             }
         }
     }

@@ -103,7 +103,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3.5 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#245EDF]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#245EDF] text-white">
               <FileText className="h-4 w-4" />
             </div>
             <div className="min-w-0">
@@ -196,7 +196,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                 </div>
                 <div className="w-full sm:hidden">
                   <div className="flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm">
-                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+                    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
                       <FileText className="h-6 w-6" />
                     </div>
                     <div className="w-full truncate text-xs font-bold text-gray-900">

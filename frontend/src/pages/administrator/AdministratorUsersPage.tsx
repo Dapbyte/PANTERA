@@ -2,32 +2,33 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  projectService,
   userService,
   type CreateUserResponseData,
-  type PmCandidate,
   type User,
   type UserProjectAccessSummary,
   type UserRole,
 } from '../../services';
+import { AssignPmModal, type AssignPmTarget } from '../../components/common/AssignPmModal';
 import { getProjectStatusProps } from '../../lib/statusMaps';
 import { extractApiError } from '../../lib/api';
+import { validatePhoneContact } from '../../lib/fileValidation';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
   ActionMenu,
   CustomCheckbox,
   CustomSelect,
+  ErrorAlert,
   FieldError,
   FloatingAddButton,
   MobileEntityCard,
+  SearchInput,
   SkeletonTable,
   StatusIndicator,
   type ActionMenuItem,
 } from '../../components/ui';
 import {
   Plus,
-  Search,
   SlidersHorizontal,
   X,
   AlertCircle,
@@ -73,18 +74,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
   });
 
   const [expandedPmIds, setExpandedPmIds] = useState<Record<number, boolean>>({});
-  const [assignModal, setAssignModal] = useState<{
-    project: UserProjectAccessSummary;
-    currentPm: User;
-  } | null>(null);
-  const [selectedNewPmId, setSelectedNewPmId] = useState('');
-  const [assigningPm, setAssigningPm] = useState(false);
-
-  const { data: pmCandidates = [] } = useQuery<PmCandidate[]>({
-    queryKey: ['projects', 'pm-candidates'],
-    queryFn: () => projectService.getPmCandidates(),
-    enabled: Boolean(assignModal),
-  });
+  const [assignTarget, setAssignTarget] = useState<AssignPmTarget | null>(null);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -96,7 +86,8 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
   const [nomorKontak, setNomorKontak] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ nama?: string; email?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ nama?: string; email?: string; nomorKontak?: string }>({});
+  const [deleteBlockedModal, setDeleteBlockedModal] = useState<{ user: User; reason: string } | null>(null);
 
   const [createdCredential, setCreatedCredential] = useState<CreateUserResponseData | null>(null);
   const [copiedCred, setCopiedCred] = useState(false);
@@ -181,9 +172,12 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
 
   const handleToggleStatus = async (user: User) => {
     const actionLabel = user.status_aktif ? 'Nonaktifkan' : 'Aktifkan';
+    const message = user.status_aktif
+      ? `Yakin ingin menonaktifkan akun ${user.nama}? Sesi login yang sedang aktif akan langsung diputus dan pengguna tidak dapat masuk kembali, namun seluruh riwayat proyek, arsip, dan pengajuan tetap tersimpan.`
+      : `Aktifkan kembali akun ${user.nama} agar dapat masuk ke sistem PANTERA?`;
     const ok = await confirm({
       title: `${actionLabel} Akun`,
-      message: `Yakin ingin me-${actionLabel.toLowerCase()} akun ${user.nama}?`,
+      message,
       confirmLabel: actionLabel,
       cancelLabel: 'Batal',
       variant: user.status_aktif ? 'danger' : 'primary',
@@ -211,8 +205,8 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
   const handleDeleteUser = async (user: User) => {
     const ok = await confirm({
       title: 'Hapus Akun Permanen',
-      message: `Yakin ingin menghapus akun ${user.nama} (${user.email})? Penghapusan ditolak jika akun sudah memiliki proyek atau riwayat aktivitas.`,
-      confirmLabel: 'Ya, Hapus Akun',
+      message: `Hapus akun ${user.nama} (${user.email}) secara permanen? Penghapusan permanen hanya bisa dilakukan jika akun belum memiliki riwayat proyek, arsip, pengajuan material, validasi, atau transaksi. Jika sudah memiliki riwayat, gunakan Nonaktifkan Akun.`,
+      confirmLabel: 'Ya, Hapus Permanen',
       cancelLabel: 'Batal',
       variant: 'danger',
     });
@@ -224,21 +218,21 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       await triggerSyncNow();
     } catch (err: unknown) {
-      showToast({
-        type: 'error',
-        message: extractApiError(err, 'Gagal menghapus akun pengguna.'),
-      });
+      const reason = extractApiError(err, 'Gagal menghapus akun pengguna.');
+      setDeleteBlockedModal({ user, reason });
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errs: { nama?: string; email?: string } = {};
+    const errs: { nama?: string; email?: string; nomorKontak?: string } = {};
     if (!nama.trim()) errs.nama = 'Nama lengkap wajib diisi.';
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       errs.email = 'Masukkan alamat email yang valid.';
     }
-    if (errs.nama || errs.email) {
+    const phoneErr = validatePhoneContact(nomorKontak);
+    if (phoneErr) errs.nomorKontak = phoneErr;
+    if (errs.nama || errs.email || errs.nomorKontak) {
       setFieldErrors(errs);
       return;
     }
@@ -300,33 +294,22 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
   };
 
   const openAlihPmModal = (project: UserProjectAccessSummary, currentPm: User) => {
-    setAssignModal({ project, currentPm });
-    setSelectedNewPmId('');
+    setAssignTarget({
+      mode: 'single',
+      idProyek: project.id_proyek,
+      namaProyek: project.nama_proyek,
+      currentPmId: currentPm.id_pengguna,
+      currentPmName: currentPm.nama,
+    });
   };
 
-  const handleAssignPm = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!assignModal || !selectedNewPmId) return;
-    setAssigningPm(true);
-    try {
-      await projectService.assignPm(assignModal.project.id_proyek, Number(selectedNewPmId));
-      showToast({
-        type: 'success',
-        message: `Proyek ${assignModal.project.nama_proyek} berhasil dialihkan.`,
-      });
-      setAssignModal(null);
-      setSelectedNewPmId('');
-      await queryClient.invalidateQueries({ queryKey: ['users'] });
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
-      await triggerSyncNow();
-    } catch (err: unknown) {
-      showToast({
-        type: 'error',
-        message: extractApiError(err, 'Gagal mengalihkan Project Manager.'),
-      });
-    } finally {
-      setAssigningPm(false);
-    }
+  const openAlihSemuaPmModal = (count: number, currentPm: User) => {
+    setAssignTarget({
+      mode: 'all',
+      count,
+      currentPmId: currentPm.id_pengguna,
+      currentPmName: currentPm.nama,
+    });
   };
 
   const roleLabel = (role: UserRole) =>
@@ -374,22 +357,23 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
     ];
 
     if (u.id_pengguna !== currentUserId) {
-      items.push(
-        {
-          key: 'toggle-status',
-          label: u.status_aktif ? 'Nonaktifkan' : 'Aktifkan',
-          icon: u.status_aktif ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />,
-          variant: u.status_aktif ? 'warning' : 'success',
-          onClick: () => void handleToggleStatus(u),
-        },
-        {
+      items.push({
+        key: 'toggle-status',
+        label: u.status_aktif ? 'Nonaktifkan' : 'Aktifkan',
+        icon: u.status_aktif ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />,
+        variant: u.status_aktif ? 'warning' : 'success',
+        onClick: () => void handleToggleStatus(u),
+      });
+
+      if (u.peran !== 'Direktur') {
+        items.push({
           key: 'delete',
           label: 'Hapus',
           icon: <Trash2 className="h-4 w-4" />,
           variant: 'danger',
           onClick: () => void handleDeleteUser(u),
-        }
-      );
+        });
+      }
     }
 
     return items;
@@ -457,47 +441,35 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
       </div>
 
       {/* White Search Bar + Filter Icon Button */}
-      <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
-        <Search className="h-4 w-4 shrink-0 text-gray-400" />
-        <input
-          type="search"
-          aria-label="Cari akun pengguna"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari nama, email, divisi, lokasi, atau nomor kontak..."
-          className="min-h-[44px] w-full flex-1 bg-white py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-none"
-        />
-        {searchQuery && (
+      <SearchInput
+        value={searchQuery}
+        onChange={setSearchQuery}
+        ariaLabel="Cari akun pengguna"
+        clearAriaLabel="Hapus pencarian"
+        placeholder="Cari nama, email, divisi, lokasi, atau nomor kontak..."
+        rightSlot={
           <button
+            ref={filterBtnRef}
             type="button"
-            aria-label="Hapus pencarian"
-            onClick={() => setSearchQuery('')}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-slate-100 hover:text-gray-700"
+            aria-label="Filter pengguna"
+            aria-haspopup="dialog"
+            aria-expanded={isFilterOpen}
+            onClick={() => setIsFilterOpen((prev) => !prev)}
+            className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
+              isFilterOpen || activeCheckboxCount > 0
+                ? 'bg-blue-50 text-[#245EDF]'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
           >
-            <X className="h-4 w-4" />
+            <SlidersHorizontal className="h-5 w-5" />
+            {activeCheckboxCount > 0 && (
+              <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#245EDF] px-1 text-[10px] font-bold text-white">
+                {activeCheckboxCount}
+              </span>
+            )}
           </button>
-        )}
-        <button
-          ref={filterBtnRef}
-          type="button"
-          aria-label="Filter pengguna"
-          aria-haspopup="dialog"
-          aria-expanded={isFilterOpen}
-          onClick={() => setIsFilterOpen((prev) => !prev)}
-          className={`relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition ${
-            isFilterOpen || activeCheckboxCount > 0
-              ? 'bg-blue-50 text-[#245EDF]'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <SlidersHorizontal className="h-5 w-5" />
-          {activeCheckboxCount > 0 && (
-            <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#245EDF] px-1 text-[10px] font-bold text-white">
-              {activeCheckboxCount}
-            </span>
-          )}
-        </button>
-      </div>
+        }
+      />
 
       {isFilterOpen &&
         createPortal(
@@ -584,12 +556,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
           document.body
         )}
 
-      {errorMessage && (
-        <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
+      <ErrorAlert message={errorMessage} />
 
       {isLoading ? (
         <SkeletonTable rows={5} cols={6} />
@@ -640,7 +607,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                     <div className="flex w-full min-w-0 items-center justify-between gap-2">
                       <span className="min-w-0 truncate">{u.nama}</span>
                       <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#245EDF]">
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full bg-[#245EDF] px-2.5 py-0.5 text-[11px] font-semibold text-white">
                           {shortRoleLabel(u.peran)}
                         </span>
                         {isPm && (
@@ -705,11 +672,24 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                         onClick={(e) => e.stopPropagation()}
                         className="mt-1 space-y-2 border-t border-slate-100 pt-2.5"
                       >
-                        <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-slate-700">
                           <span className="inline-flex items-center gap-1.5">
                             <FolderKanban className="h-3.5 w-3.5 text-[#245EDF]" />
                             <span>Proyek Dipegang ({heldProjects.length})</span>
                           </span>
+                          {heldProjects.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openAlihSemuaPmModal(heldProjects.length, u);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#245EDF] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
+                            >
+                              <ArrowRightLeft className="h-3 w-3" />
+                              <span>Alihkan Semua</span>
+                            </button>
+                          )}
                         </div>
                         {heldProjects.length === 0 ? (
                           <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
@@ -836,11 +816,23 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                           <tr>
                             <td colSpan={6} className="!bg-slate-50/70 px-6 py-4">
                               <div className="space-y-2.5">
-                                <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                                  <FolderKanban className="h-4 w-4 text-[#245EDF]" />
-                                  <span>
-                                    Proyek Dipegang oleh {u.nama} ({heldProjects.length})
-                                  </span>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                                    <FolderKanban className="h-4 w-4 text-[#245EDF]" />
+                                    <span>
+                                      Proyek Dipegang oleh {u.nama} ({heldProjects.length})
+                                    </span>
+                                  </div>
+                                  {heldProjects.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openAlihSemuaPmModal(heldProjects.length, u)}
+                                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#245EDF] px-3.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+                                    >
+                                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                                      <span>Alihkan Semua</span>
+                                    </button>
+                                  )}
                                 </div>
                                 {heldProjects.length === 0 ? (
                                   <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-500">
@@ -1004,12 +996,17 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
                   Nomor Kontak (opsional)
                 </label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="tel"
                   value={nomorKontak}
-                  onChange={(e) => setNomorKontak(e.target.value)}
+                  onChange={(e) => {
+                    setNomorKontak(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, nomorKontak: undefined }));
+                  }}
                   placeholder="08xxxxxxxxxx"
                   className="min-h-[44px] w-full rounded-xl border border-gray-200 bg-slate-50 px-4 py-2.5 text-sm focus:border-[#245EDF] focus:bg-white focus:outline-none"
                 />
+                <FieldError message={fieldErrors.nomorKontak} />
               </div>
             </div>
 
@@ -1047,7 +1044,7 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
             className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
           >
             <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
                 <KeyRound className="h-6 w-6" />
               </div>
               <div>
@@ -1097,80 +1094,49 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
           </div>
         </div>
       )}
-      {assignModal && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setAssignModal(null)}
-        >
-          <form
-            onSubmit={handleAssignPm}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl rounded-3xl bg-white p-6 text-sm shadow-2xl space-y-5 sm:p-8"
-          >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div className="min-w-0 pr-2">
-                <h3 className="text-lg font-bold text-slate-900 sm:text-xl">
-                  Alihkan Project Manager
+      <AssignPmModal target={assignTarget} onClose={() => setAssignTarget(null)} />
+
+      {/* Modal Penjelasan Penghapusan Ditolak + Opsi Nonaktifkan */}
+      {deleteBlockedModal && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 text-sm shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base font-bold text-slate-900">
+                  Akun Tidak Dapat Dihapus Permanen
                 </h3>
-                <p className="mt-0.5 truncate text-xs text-slate-500">
-                  {assignModal.project.nama_proyek}
+                <p className="mt-1 text-slate-700 leading-relaxed">
+                  {deleteBlockedModal.reason}
                 </p>
               </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-4">
               <button
                 type="button"
-                aria-label="Tutup alih PM"
-                onClick={() => setAssignModal(null)}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600"
+                onClick={() => setDeleteBlockedModal(null)}
+                className="min-h-[42px] rounded-full border border-slate-200 bg-white px-5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
               >
-                <X className="h-5 w-5" />
+                Tutup
               </button>
+              {deleteBlockedModal.user.status_aktif && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetUser = deleteBlockedModal.user;
+                    setDeleteBlockedModal(null);
+                    void handleToggleStatus(targetUser);
+                  }}
+                  className="min-h-[42px] rounded-full bg-amber-600 px-5 py-2 font-semibold text-white hover:bg-amber-700"
+                >
+                  Nonaktifkan Akun Ini
+                </button>
+              )}
             </div>
-
-            <p className="text-slate-700">
-              Alihkan tanggung jawab proyek dari{' '}
-              <span className="font-semibold text-slate-900">{assignModal.currentPm.nama}</span> ke
-              Project Manager aktif lainnya:
-            </p>
-
-            <div>
-              <label className="mb-1.5 block font-semibold text-slate-800">
-                Project Manager Baru
-              </label>
-              <CustomSelect
-                ariaLabel="Pilih Project Manager Baru"
-                searchable
-                value={selectedNewPmId}
-                onChange={(val) => setSelectedNewPmId(val)}
-                buttonClassName="min-h-[46px] !bg-white !text-sm border-slate-300"
-                placeholder="Pilih Project Manager aktif..."
-                options={pmCandidates
-                  .filter((pm) => pm.id_pengguna !== assignModal.currentPm.id_pengguna)
-                  .map((pm) => ({
-                    value: String(pm.id_pengguna),
-                    label: `${pm.nama} (${pm.email})`,
-                  }))}
-              />
-            </div>
-
-            <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
-              <button
-                type="button"
-                onClick={() => setAssignModal(null)}
-                className="min-h-[44px] rounded-full border border-slate-200 bg-white px-5 py-2 font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={assigningPm || !selectedNewPmId}
-                className="min-h-[44px] rounded-full bg-[#245EDF] px-6 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-              >
-                {assigningPm ? 'Menyimpan…' : 'Simpan Pengalihan'}
-              </button>
-            </div>
-          </form>
+          </div>
         </div>
       )}
     </div>

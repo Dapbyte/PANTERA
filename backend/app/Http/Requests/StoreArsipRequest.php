@@ -26,7 +26,7 @@ class StoreArsipRequest extends FormRequest
     {
         return [
             'id_proyek' => ['required', 'integer', 'exists:proyek,id_proyek'],
-            'nomor_surat' => ['required', 'string', 'max:255'],
+            'nomor_surat' => ['nullable', 'string', 'max:255'],
             'jenis_transaksi' => ['required', 'string', 'max:255'],
             'pihak_penyedia' => ['required', 'string', 'max:255'],
             'kode_arsip' => ['nullable', 'string', 'max:100', 'unique:arsip_dokumen,kode_arsip'],
@@ -59,7 +59,6 @@ class StoreArsipRequest extends FormRequest
         return [
             'id_proyek.required' => 'Proyek wajib dipilih.',
             'id_proyek.exists' => 'Proyek tidak ditemukan.',
-            'nomor_surat.required' => 'Nomor surat wajib diisi.',
             'jenis_transaksi.required' => 'Jenis transaksi wajib diisi.',
             'pihak_penyedia.required' => 'Pihak penyedia wajib diisi.',
             'kode_arsip.unique' => 'Kode arsip sudah terdaftar.',
@@ -77,7 +76,8 @@ class StoreArsipRequest extends FormRequest
             'ruang_simpan.required_if' => 'Ruang simpan wajib diisi untuk arsip Fisik atau Hibrida.',
             'file_dokumen.required_if' => 'Berkas digital wajib diunggah untuk arsip bertipe Digital atau Hibrida.',
             'file_dokumen.mimes' => 'Format file dokumen harus berupa PDF, JPG, JPEG, atau PNG.',
-            'file_dokumen.max' => 'Ukuran file dokumen maksimal 10 MB.',
+            'file_dokumen.max' => 'Ukuran file melebihi batas maksimal 10 MB.',
+            'file_dokumen.uploaded' => 'Ukuran file melebihi batas maksimal 10 MB.',
         ];
     }
 }

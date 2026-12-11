@@ -24,17 +24,22 @@ class AuthController extends Controller
         ]);
 
         $user = User::with('proyekAkses:id_proyek,kode_proyek,nama_proyek')
-            ->where('email', $validated['email'])
+            ->where('email', strtolower(trim((string) $validated['email'])))
             ->first();
 
-        // Cek kredensial
-        if (! $user || ! Hash::check($validated['password'], $user->password_hash)) {
-            return $this->errorResponse('Kredensial login tidak valid.', 401);
+        // 1. Email tidak ditemukan
+        if (! $user) {
+            return $this->errorResponse('Email tidak terdaftar dalam sistem.', 401);
         }
 
-        // Cek status aktif
+        // 2. Akun dinonaktifkan
         if (! $user->status_aktif) {
-            return $this->errorResponse('Akun pengguna tidak aktif.', 401);
+            return $this->errorResponse('Akun Anda dinonaktifkan. Hubungi Administrator.', 401);
+        }
+
+        // 3. Kata sandi salah
+        if (! Hash::check($validated['password'], $user->password_hash)) {
+            return $this->errorResponse('Kata sandi yang Anda masukkan salah.', 401);
         }
 
         // Buat Sanctum access token
@@ -86,8 +91,8 @@ class AuthController extends Controller
         $user = $request->user();
 
         $validated = $request->validate([
-            'nama' => 'sometimes|required|string|max:255',
-            'nomor_kontak' => 'nullable|string|max:50',
+            'nama' => ['sometimes', 'required', 'string', 'max:255', 'regex:/\S/'],
+            'nomor_kontak' => ['nullable', 'string', 'max:20', 'regex:/^(?=(?:.*\d){8,20})[0-9+\-\s()]{8,20}$/'],
             'lokasi_tugas' => 'nullable|string|max:255',
             'divisi' => 'nullable|string|max:255',
             'password' => 'nullable|string|min:6',

@@ -150,6 +150,7 @@ export const ProjectFolderCard: React.FC<ProjectFolderCardProps> = ({
       >
         {/* Main clickable folder surface with fixed uniform height for empty & filled folders */}
         <div
+          data-tour="arsip-folder-item"
           role="button"
           tabIndex={0}
           aria-pressed={isSelected}

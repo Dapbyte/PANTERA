@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Proyek;
 use App\Models\User;
 use App\Traits\ApiResponse;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ class UserController extends Controller
      */
     public function index(): JsonResponse
     {
-        $users = User::with('proyekDibuat:id_proyek,kode_proyek,nama_proyek,status_proyek')
+        $users = User::with('proyekDibuat:id_proyek,id_pembuat,kode_proyek,nama_proyek,status_proyek')
             ->latest('id_pengguna')
             ->get();
 
@@ -34,22 +35,27 @@ class UserController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'nama' => 'required|string|max:255',
+            'nama' => ['required', 'string', 'max:255', 'regex:/\S/'],
             'email' => 'required|email|unique:pengguna,email',
             'password' => 'nullable|string|min:6',
             'peran' => 'required|in:Administrator,Direktur,Keuangan,ProjectManager',
             'status_aktif' => 'sometimes|boolean',
             'lokasi_tugas' => 'nullable|string|max:255',
-            'nomor_kontak' => 'nullable|string|max:50',
+            'nomor_kontak' => ['nullable', 'string', 'max:20', 'regex:/^(?=(?:.*\d){8,20})[0-9+\-\s()]{8,20}$/'],
             'divisi' => 'nullable|string|max:255',
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
+            'nama.regex' => 'Nama lengkap tidak boleh hanya berisi spasi.',
             'email.required' => 'Email perusahaan wajib diisi.',
             'email.email' => 'Format email tidak valid.',
             'email.unique' => 'Email sudah terdaftar pada sistem.',
             'peran.required' => 'Peran pengguna wajib dipilih.',
             'peran.in' => 'Peran harus Administrator, Direktur, Keuangan, atau ProjectManager.',
+            'nomor_kontak.regex' => 'Nomor kontak harus berupa angka (8-20 digit) dan hanya boleh memuat +, -, spasi, atau tanda kurung.',
+            'nomor_kontak.max' => 'Nomor kontak maksimal 20 karakter.',
         ]);
+
+        $validated = $this->normalizeUserFields($validated);
 
         $plainPassword = ! empty($validated['password'])
             ? (string) $validated['password']
@@ -61,7 +67,7 @@ class UserController extends Controller
         $validated['status_aktif'] = $validated['status_aktif'] ?? true;
 
         $user = User::create($validated);
-        $fresh = $user->fresh(['proyekDibuat:id_proyek,kode_proyek,nama_proyek,status_proyek']) ?? $user;
+        $fresh = $user->fresh(['proyekDibuat:id_proyek,id_pembuat,kode_proyek,nama_proyek,status_proyek']) ?? $user;
 
         $payload = array_merge($fresh->toArray(), [
             'temporary_password' => $plainPassword,
@@ -82,15 +88,24 @@ class UserController extends Controller
         }
 
         $validated = $request->validate([
-            'nama' => 'sometimes|required|string|max:255',
+            'nama' => ['sometimes', 'required', 'string', 'max:255', 'regex:/\S/'],
             'email' => "sometimes|required|email|unique:pengguna,email,{$id_pengguna},id_pengguna",
             'password' => 'nullable|string|min:6',
             'peran' => 'sometimes|required|in:Administrator,Direktur,Keuangan,ProjectManager',
             'status_aktif' => 'sometimes|boolean',
             'lokasi_tugas' => 'nullable|string|max:255',
-            'nomor_kontak' => 'nullable|string|max:50',
+            'nomor_kontak' => ['nullable', 'string', 'max:20', 'regex:/^(?=(?:.*\d){8,20})[0-9+\-\s()]{8,20}$/'],
             'divisi' => 'nullable|string|max:255',
+        ], [
+            'nama.required' => 'Nama lengkap wajib diisi.',
+            'nama.regex' => 'Nama lengkap tidak boleh hanya berisi spasi.',
+            'email.email' => 'Format email tidak valid.',
+            'email.unique' => 'Email sudah terdaftar pada sistem.',
+            'nomor_kontak.regex' => 'Nomor kontak harus berupa angka (8-20 digit) dan hanya boleh memuat +, -, spasi, atau tanda kurung.',
+            'nomor_kontak.max' => 'Nomor kontak maksimal 20 karakter.',
         ]);
+
+        $validated = $this->normalizeUserFields($validated);
 
         $isSelf = (int) $request->user()->id_pengguna === (int) $user->id_pengguna;
 
@@ -127,7 +142,7 @@ class UserController extends Controller
                 ->exists();
             if ($hasOpenProjects) {
                 return $this->errorResponse(
-                    'Project Manager masih memegang proyek yang belum selesai. Minta Direktur mengalihkan proyek (Alih PM) terlebih dahulu.',
+                    'Project Manager masih memegang proyek yang belum selesai. Alihkan proyek aktif melalui fitur Alih PM terlebih dahulu.',
                     422
                 );
             }
@@ -155,7 +170,7 @@ class UserController extends Controller
         });
 
         return $this->successResponse(
-            $user->fresh(['proyekDibuat:id_proyek,kode_proyek,nama_proyek,status_proyek']),
+            $user->fresh(['proyekDibuat:id_proyek,id_pembuat,kode_proyek,nama_proyek,status_proyek']),
             'Data pengguna berhasil diperbarui.'
         );
     }
@@ -179,25 +194,85 @@ class UserController extends Controller
             return $this->errorResponse('Administrator terakhir tidak boleh dihapus.', 422);
         }
 
-        $hasHistory = $user->proyekDibuat()->exists()
-            || $user->materialDiajukan()->exists()
-            || $user->arsipDicatat()->exists()
-            || $user->progresDilaporkan()->exists();
-
-        if ($hasHistory) {
+        if ($user->isDirektur()) {
             return $this->errorResponse(
-                'Akun ini memiliki riwayat data proyek/arsip/pengajuan. Gunakan fitur Nonaktifkan setelah proyek aktif dialihkan.',
-                422
+                'Akun Direktur tidak dapat dihapus permanen. Gunakan fitur Nonaktifkan Akun.',
+                422,
+                ['can_deactivate' => (bool) $user->status_aktif]
             );
         }
 
-        DB::transaction(function () use ($user) {
-            $user->tokens()->delete();
-            $user->proyekAkses()->detach();
-            $user->notifikasiBaca()->delete();
-            $user->delete();
-        });
+        $historyCounts = [
+            'proyek' => $user->proyekDibuat()->count(),
+            'arsip dokumen' => $user->arsipDicatat()->count(),
+            'pengajuan material' => $user->materialDiajukan()->count(),
+            'validasi material' => $user->materialDiperiksaKeuangan()->count(),
+            'persetujuan material' => $user->materialDisetujuiDirektur()->count(),
+            'laporan progres' => $user->progresDilaporkan()->count(),
+            'transaksi pembelian' => $user->transaksiPembelian()->count(),
+            'fasilitas kredit' => $user->fasilitasKredit()->count(),
+            'riwayat revisi material' => $user->riwayatRevisiMaterial()->count(),
+        ];
+
+        $nonZeroHistory = [];
+        foreach ($historyCounts as $label => $count) {
+            if ($count > 0) {
+                $nonZeroHistory[] = "{$count} {$label}";
+            }
+        }
+
+        if ($nonZeroHistory !== []) {
+            $summary = implode(', ', $nonZeroHistory);
+
+            return $this->errorResponse(
+                "Akun {$user->nama} tidak dapat dihapus permanen karena masih tercatat pada riwayat sistem ({$summary}). Gunakan fitur Nonaktifkan Akun untuk mencabut akses login tanpa menghapus jejak audit.",
+                422,
+                [
+                    'reasons' => $nonZeroHistory,
+                    'can_deactivate' => (bool) $user->status_aktif,
+                ]
+            );
+        }
+
+        try {
+            DB::transaction(function () use ($user) {
+                $user->tokens()->delete();
+                $user->proyekAkses()->detach();
+                $user->notifikasiBaca()->delete();
+                $user->delete();
+            });
+        } catch (QueryException) {
+            return $this->errorResponse(
+                "Akun {$user->nama} masih terhubung dengan data operasional di database sehingga tidak dapat dihapus permanen. Gunakan fitur Nonaktifkan Akun.",
+                422,
+                ['can_deactivate' => (bool) $user->status_aktif]
+            );
+        }
 
         return $this->successResponse(null, 'Akun pengguna berhasil dihapus.');
+    }
+
+    /**
+     * Normalisasi spasi dan format email/kontak sebelum disimpan.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function normalizeUserFields(array $validated): array
+    {
+        if (isset($validated['nama'])) {
+            $validated['nama'] = trim((string) $validated['nama']);
+        }
+        if (isset($validated['email'])) {
+            $validated['email'] = strtolower(trim((string) $validated['email']));
+        }
+        foreach (['lokasi_tugas', 'divisi', 'nomor_kontak'] as $opt) {
+            if (array_key_exists($opt, $validated)) {
+                $trimmed = trim((string) ($validated[$opt] ?? ''));
+                $validated[$opt] = $trimmed === '' ? null : $trimmed;
+            }
+        }
+
+        return $validated;
     }
 }

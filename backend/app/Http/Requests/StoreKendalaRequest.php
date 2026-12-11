@@ -46,10 +46,12 @@ class StoreKendalaRequest extends FormRequest
             'estimasi_hari_tertunda.required' => 'Estimasi hari terhenti wajib diisi.',
             'estimasi_hari_tertunda.integer' => 'Estimasi hari terhenti harus berupa bilangan bulat.',
             'foto.mimes' => 'Format foto harus berupa JPG, JPEG, atau PNG.',
-            'foto.max' => 'Ukuran foto maksimal 10 MB.',
+            'foto.max' => 'Ukuran foto melebihi batas maksimal 10 MB.',
+            'foto.uploaded' => 'Ukuran foto melebihi batas maksimal 10 MB.',
             'fotos.max' => 'Maksimal 10 foto yang dapat diunggah sekaligus.',
             'fotos.*.mimes' => 'Semua foto harus berformat JPG, JPEG, atau PNG.',
-            'fotos.*.max' => 'Ukuran setiap foto maksimal 10 MB.',
+            'fotos.*.max' => 'Ukuran setiap foto melebihi batas maksimal 10 MB.',
+            'fotos.*.uploaded' => 'Ukuran setiap foto melebihi batas maksimal 10 MB.',
         ];
     }
 }

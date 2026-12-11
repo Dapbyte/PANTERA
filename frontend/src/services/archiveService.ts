@@ -1,5 +1,6 @@
 import type { ArchiveCategoriesResponse } from '../types/contracts';
 import { api } from '../lib/api';
+import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ArchiveDetailResponseData,
   ArchivePaginatedResponse,
@@ -46,11 +47,16 @@ export const archiveService = {
     return { blob: response.data, contentType };
   },
 
-  async createArchive(payload: StoreArsipPayload): Promise<CreateArchiveResponseData> {
+  async createArchive(
+    payload: StoreArsipPayload,
+    onUploadProgress?: (progress: UploadProgressState) => void
+  ): Promise<CreateArchiveResponseData> {
     const formData = new FormData();
 
     formData.append('id_proyek', String(payload.id_proyek));
-    formData.append('nomor_surat', payload.nomor_surat);
+    if (payload.nomor_surat && payload.nomor_surat.trim() !== '') {
+      formData.append('nomor_surat', payload.nomor_surat.trim());
+    }
     formData.append('jenis_transaksi', payload.jenis_transaksi);
     formData.append('pihak_penyedia', payload.pihak_penyedia);
     formData.append('judul_dokumen', payload.judul_dokumen);
@@ -78,6 +84,11 @@ export const archiveService = {
     const response = await api.post<ApiResponse<CreateArchiveResponseData>>('/archive', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
+      },
+      onUploadProgress: (evt) => {
+        if (onUploadProgress) {
+          onUploadProgress(buildUploadProgress(evt.loaded, evt.total));
+        }
       },
     });
 

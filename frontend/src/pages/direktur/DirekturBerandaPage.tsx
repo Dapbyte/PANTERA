@@ -110,17 +110,20 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                 <div className="text-xs text-white/80">Prioritas kebutuhan mendesak</div>
               </div>
 
-              <button
-                type="button"
-                onClick={onGoToProyek}
-                className={`flex h-[125px] w-full flex-col justify-between rounded-2xl p-5 text-left shadow-md transition ${
-                  onGoToProyek ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-lg' : 'cursor-default'
-                } ${
-                  loadingPortfolio && !portfolio
-                    ? 'border border-gray-100 bg-white text-gray-500'
-                    : ewTone.cardBg
-                }`}
-              >
+              
+            <button
+              data-tour="direktur-early-warning"
+              type="button"
+              onClick={onGoToProyek}
+              className={`flex h-[125px] w-full flex-col justify-between rounded-2xl p-5 text-left shadow-md transition ${
+                onGoToProyek ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-lg' : 'cursor-default'
+              } ${
+                loadingPortfolio && !portfolio
+                  ? 'border border-gray-100 bg-white text-gray-500'
+                  : ewTone.cardBg
+              }`}
+            >
+
                 <div className="flex w-full items-center justify-between">
                   <span
                     className={`text-[10px] font-medium uppercase tracking-wider ${
@@ -211,7 +214,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                         key={item.id_request}
                         onClick={() => onSelectPengajuan(item.id_request)}
                         leading={
-                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 font-mono text-[10px] font-bold text-[#245EDF]">
+                          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#245EDF] text-[10px] font-bold text-white">
                             {item.no_request.slice(-4)}
                           </div>
                         }

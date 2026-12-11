@@ -55,7 +55,7 @@ test('SD-01: login gagal 401 jika password salah atau akun dinonaktifkan', funct
     $resSalah->assertStatus(401)
         ->assertJson([
             'status' => 'error',
-            'message' => 'Kredensial login tidak valid.',
+            'message' => 'Kata sandi yang Anda masukkan salah.',
         ]);
 
     // Akun nonaktif
@@ -74,7 +74,7 @@ test('SD-01: login gagal 401 jika password salah atau akun dinonaktifkan', funct
     $resNonaktif->assertStatus(401)
         ->assertJson([
             'status' => 'error',
-            'message' => 'Akun pengguna tidak aktif.',
+            'message' => 'Akun Anda dinonaktifkan. Hubungi Administrator.',
         ]);
 });
 

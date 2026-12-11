@@ -23,6 +23,12 @@
     scroll-behavior: smooth;
   }
 
+  input[type="search"]::-webkit-search-cancel-button,
+  input[type="search"]::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   body {
     min-height: 100%;
     margin: 0;
@@ -284,5 +290,124 @@
     from {
       --folder-fade-end: var(--folder-fade-size);
     }
+  }
+}
+
+
+/* PANTERA Onboarding */
+.driver-popover.pantera-tour {
+  --driver-popover-font-family: "Segoe UI", system-ui, sans-serif;
+  width: min(420px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  padding: 24px;
+  border: 1px solid #e2e8f0;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1e293b;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.2);
+}
+
+.driver-popover.pantera-tour .driver-popover-title {
+  padding-right: 24px;
+  color: #245edf;
+  font-size: 19px;
+  font-weight: 750;
+  line-height: 1.4;
+}
+
+.driver-popover.pantera-tour .driver-popover-description {
+  margin-top: 12px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.driver-popover.pantera-tour .driver-popover-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.driver-popover.pantera-tour .driver-popover-progress-text {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.driver-popover.pantera-tour .driver-popover-navigation-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.driver-popover.pantera-tour .driver-popover-footer-btn,
+.driver-popover.pantera-tour .pantera-tour-skip {
+  min-height: 38px;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: none;
+  box-shadow: none;
+}
+
+.driver-popover.pantera-tour .driver-popover-next-btn {
+  border-color: #245edf;
+  background: #245edf;
+  color: #ffffff;
+}
+
+.driver-popover.pantera-tour .driver-popover-next-btn:hover {
+  background: #1a48b3;
+  color: #ffffff;
+}
+
+.driver-popover.pantera-tour .driver-popover-next-btn[aria-disabled="true"] {
+  border-color: #dbeafe;
+  background: #dbeafe;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.driver-popover.pantera-tour .pantera-tour-skip {
+  margin-right: auto;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+}
+
+.driver-popover.pantera-tour .driver-popover-close-btn {
+  top: 16px;
+  right: 16px;
+  color: #64748b;
+}
+
+.driver-popover.pantera-tour .driver-popover-close-btn:hover {
+  color: #e11d48;
+}
+
+.driver-popover.pantera-tour .driver-popover-instruction {
+  color: #245edf;
+  font-weight: 600;
+}
+
+@media (max-width: 480px) {
+  .driver-popover.pantera-tour {
+    padding: 18px;
+    border-radius: 16px;
+  }
+
+  .driver-popover.pantera-tour .driver-popover-title {
+    font-size: 17px;
+  }
+
+  .driver-popover.pantera-tour .driver-popover-description {
+    font-size: 13px;
   }
 }

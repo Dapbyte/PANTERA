@@ -38,7 +38,8 @@ class UploadDokumenTerminRequest extends FormRequest
             'jenis_dokumen.in' => 'Jenis dokumen tidak dikenal. Gunakan: '.implode(', ', array_keys(config('pantera.dokumen_termin_wajib'))).'.',
             'file_dokumen.required_without' => 'File dokumen wajib diunggah atau pilih foto dari Progres Fisik.',
             'file_dokumen.mimes' => 'Format file dokumen harus berupa PDF, JPG, JPEG, atau PNG.',
-            'file_dokumen.max' => 'Ukuran file dokumen maksimal 10 MB.',
+            'file_dokumen.max' => 'Ukuran file melebihi batas maksimal 10 MB.',
+            'file_dokumen.uploaded' => 'Ukuran file melebihi batas maksimal 10 MB.',
             'id_progres.exists' => 'Laporan progres fisik tidak ditemukan.',
         ];
     }
