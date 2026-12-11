@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { Check, ChevronDown, Search } from 'lucide-react';
 
 export interface SelectOption {
@@ -38,6 +40,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const rootRef = useRef<HTMLDivElement>(null);
+  const isDesktop = useIsDesktop();
 
   const selected = options.find((opt) => opt.value === value);
 
@@ -65,12 +68,15 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
-      <button
+      <motion.button
         type="button"
         disabled={disabled}
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
+        whileHover={isDesktop && !disabled ? { y: -1 } : undefined}
+        whileTap={isDesktop && !disabled ? { scale: 0.98 } : undefined}
+        transition={DESKTOP_BUTTON_SPRING}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -95,15 +101,20 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
             open ? 'rotate-180' : ''
           }`}
         />
-      </button>
+      </motion.button>
 
-      {open && (
-        <div
-          role="listbox"
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute left-0 right-0 z-50 mt-1.5 overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-xl"
-        >
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={isDesktop ? { opacity: 0, y: -6, scale: 0.98 } : false}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={isDesktop ? { opacity: 0, y: -6, scale: 0.98 } : undefined}
+            transition={DESKTOP_SPRING}
+            role="listbox"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className="absolute left-0 right-0 z-50 mt-1.5 overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-xl"
+          >
           {searchable && (
             <div className="border-b border-gray-100 p-2">
               <div className="relative">
@@ -157,8 +168,9 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
               })
             )}
           </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
