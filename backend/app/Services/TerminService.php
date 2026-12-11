@@ -94,18 +94,19 @@ class TerminService
     ): DokumenTermin {
         $this->pastikanBelumDiajukan($termin);
 
+        $persistentFiles = app(PersistentFileService::class);
         $path = $file
-            ? $file->store('dokumen-termin', 'public')
+            ? $persistentFiles->storeUploadedFile($file, 'dokumen-termin')
             : $this->salinFotoDariProgres($termin, $jenisDokumen, $idProgres, $fotoPath);
 
-        $dokumen = DB::transaction(function () use ($termin, $jenisDokumen, $path) {
+        $dokumen = DB::transaction(function () use ($termin, $jenisDokumen, $path, $persistentFiles) {
             $lama = DokumenTermin::where('id_termin', $termin->id_termin)
                 ->where('jenis_dokumen', $jenisDokumen)
                 ->first();
 
             if ($lama) {
                 // Ganti berkas: hapus file lama, verifikasi diulang dari awal.
-                Storage::disk('public')->delete($lama->path_file);
+                $persistentFiles->delete($lama->path_file);
                 $lama->update([
                     'path_file' => $path,
                     'status_verifikasi' => false,
@@ -169,8 +170,9 @@ class TerminService
             ]);
         }
 
+        $persistentFiles = app(PersistentFileService::class);
         $selectedPath = $fotoPath ?: $available[0];
-        if (! in_array($selectedPath, $available, true) || ! Storage::disk('public')->exists($selectedPath)) {
+        if (! in_array($selectedPath, $available, true) || ! $persistentFiles->ensureLocal($selectedPath)) {
             throw ValidationException::withMessages([
                 'foto_path' => ['Foto progres fisik tidak ditemukan di penyimpanan.'],
             ]);
@@ -178,7 +180,7 @@ class TerminService
 
         $ext = pathinfo($selectedPath, PATHINFO_EXTENSION) ?: 'jpg';
         $targetPath = 'dokumen-termin/'.Str::uuid().'.'.$ext;
-        Storage::disk('public')->copy($selectedPath, $targetPath);
+        $persistentFiles->copyFromPublic($selectedPath, $targetPath);
 
         return $targetPath;
     }
