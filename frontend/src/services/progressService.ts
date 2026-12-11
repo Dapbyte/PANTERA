@@ -1,4 +1,5 @@
 import { api } from '../lib/api';
+import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ApiResponse,
   ProgresFisik,
@@ -18,7 +19,11 @@ export const progressService = {
   /**
    * Menginput progres fisik kumulatif dan foto dokumentasi lapangan (UC-08).
    */
-  async create(idProyek: number, payload: StoreProgresPayload): Promise<StoreProgresResponseData> {
+  async create(
+    idProyek: number,
+    payload: StoreProgresPayload,
+    onUploadProgress?: (progress: UploadProgressState) => void
+  ): Promise<StoreProgresResponseData> {
     const formData = new FormData();
     formData.append('persentase_realisasi', String(payload.persentase_realisasi));
     formData.append('deskripsi_pekerjaan', payload.deskripsi_pekerjaan);
@@ -37,6 +42,11 @@ export const progressService = {
       formData,
       {
         headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (evt) => {
+          if (onUploadProgress) {
+            onUploadProgress(buildUploadProgress(evt.loaded, evt.total));
+          }
+        },
       }
     );
 
