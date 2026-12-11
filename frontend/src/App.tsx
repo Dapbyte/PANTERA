@@ -144,7 +144,7 @@ function AuthenticatedShell({
   }, [showToast]);
 
   const handleSelectTab = (tab: ActiveTab) => {
-    clearUrlParams(['pengajuan', 'proyek', 'view'], { replace: true });
+    clearUrlParams(['pengajuan', 'proyek', 'pantau', 'view'], { replace: true });
     onSelectTab(tab);
     void markTabSeen(tab as NotificationModule);
   };
@@ -152,7 +152,8 @@ function AuthenticatedShell({
   const role = user.peran;
 
   const isDesktop = useIsDesktop();
-  const viewKey = `${role}-${currentTab}-${selectedProyekId ?? 'none'}-${selectedPengajuanId ?? 'none'}`;
+  const routeProyekId = role === 'Keuangan' || role === 'ProjectManager' ? selectedProyekId : null;
+  const viewKey = `${role}-${currentTab}-${routeProyekId ?? 'none'}-${selectedPengajuanId ?? 'none'}`;
 
   const activeContent = (
     <>
