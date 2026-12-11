@@ -139,10 +139,10 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
                 <div
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white ${
                     confirmState.options.variant === 'danger'
-                      ? 'bg-rose-50 text-[#B91C1C]'
-                      : 'bg-blue-50 text-[#245EDF]'
+                      ? 'bg-[#B91C1C]'
+                      : 'bg-[#245EDF]'
                   }`}
                 >
                   <AlertTriangle className="h-6 w-6" />
@@ -258,7 +258,7 @@ export const UiFeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           <div className="w-full max-w-sm rounded-3xl border border-emerald-100 bg-white p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
                 <div>
