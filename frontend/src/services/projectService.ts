@@ -49,9 +49,17 @@ export const projectService = {
     return response.data.data;
   },
 
-  async assignPm(idProyek: number, idPembuat: number): Promise<Proyek> {
+  async assignPm(idProyek: number, idPm: number): Promise<Proyek> {
     const response = await api.patch<ApiResponse<Proyek>>(`/projects/${idProyek}/assign-pm`, {
-      id_pembuat: idPembuat,
+      id_pm: idPm,
+    });
+    return response.data.data;
+  },
+
+  async assignAllPm(fromPmId: number, toPmId: number): Promise<{ count: number }> {
+    const response = await api.post<ApiResponse<{ count: number }>>('/projects/assign-all-pm', {
+      from_pm_id: fromPmId,
+      to_pm_id: toPmId,
     });
     return response.data.data;
   },
