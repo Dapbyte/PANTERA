@@ -1,4 +1,5 @@
 import { api } from '../lib/api';
+import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ApiResponse,
   DokumenTerminMutationResponse,
@@ -32,7 +33,8 @@ export const terminService = {
    */
   async uploadDokumen(
     idTermin: number,
-    payload: UploadDokumenTerminPayload
+    payload: UploadDokumenTerminPayload,
+    onUploadProgress?: (progress: UploadProgressState) => void
   ): Promise<DokumenTerminMutationResponse> {
     if ('file_dokumen' in payload) {
       const formData = new FormData();
@@ -44,6 +46,11 @@ export const terminService = {
         formData,
         {
           headers: { 'Content-Type': 'multipart/form-data' },
+          onUploadProgress: (evt) => {
+            if (onUploadProgress) {
+              onUploadProgress(buildUploadProgress(evt.loaded, evt.total));
+            }
+          },
         }
       );
 
