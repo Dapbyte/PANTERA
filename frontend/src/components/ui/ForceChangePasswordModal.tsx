@@ -62,7 +62,7 @@ export const ForceChangePasswordModal: React.FC<ForceChangePasswordModalProps> =
         className="w-full max-w-xl rounded-3xl bg-white p-6 sm:p-8 shadow-2xl space-y-5 text-sm"
       >
         <div className="flex items-start gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[#245EDF]">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#245EDF] text-white">
             <KeyRound className="h-6 w-6" />
           </div>
           <div>
