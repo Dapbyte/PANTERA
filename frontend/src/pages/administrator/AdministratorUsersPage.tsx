@@ -763,7 +763,15 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
           {/* Desktop Table */}
           <div className="hidden md:block">
             <div className="overflow-x-auto px-0.5 pb-1">
-              <table className="pantera-card-table min-w-[760px]">
+              <table className="pantera-card-table w-full min-w-[760px] table-fixed">
+                <colgroup>
+                  <col className="w-[29%]" />
+                  <col className="w-[17%]" />
+                  <col className="w-[19%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[9%]" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th className="pl-6 pr-3">Nama &amp; Email</th>
