@@ -166,7 +166,7 @@ class TerminController extends Controller
             return $this->errorResponse('Dokumen tidak ditemukan pada termin ini.', 404);
         }
 
-        if (! $dokumen->path_file || ! Storage::disk('public')->exists($dokumen->path_file)) {
+        if (! $dokumen->path_file || ! app(\App\Services\PersistentFileService::class)->ensureLocal($dokumen->path_file)) {
             return $this->errorResponse('Berkas dokumen termin tidak ditemukan.', 404);
         }
 
