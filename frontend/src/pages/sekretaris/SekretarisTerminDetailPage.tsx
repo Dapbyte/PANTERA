@@ -18,6 +18,7 @@ import { useProyekStatusSync } from '../../lib/useProyekStatusSync';
 import { DownloadPerformanceReportButton } from '../../components/common/DownloadPerformanceReportButton';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
 import { ProjectMonitoringPanel } from '../../components/common/ProjectMonitoringPanel';
+import { ClosedProjectBanner } from '../../components/common/CancelProjectModal';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
 import {
@@ -37,7 +38,7 @@ import {
   WheelDatePicker,
   type ActionMenuItem,
 } from '../../components/ui';
-import { getTerminStatusProps } from '../../lib/statusMaps';
+import { getProjectStatusProps, getTerminStatusProps } from '../../lib/statusMaps';
 import {
   AlertCircle,
   AlertTriangle,
@@ -453,6 +454,9 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
     </div>
   );
 
+  const isClosed =
+    detail?.proyek.status_proyek === 'Selesai' || detail?.proyek.status_proyek === 'Dibatalkan';
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -465,8 +469,19 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
             <p className="text-xs text-gray-500">{detail?.proyek.dinas_pemberi_kerja}</p>
           </div>
         </div>
-        {ew && <EarlyWarningStatusBadge status={ew.status} />}
+        {isClosed && detail?.proyek.status_proyek ? (
+          <StatusIndicator {...getProjectStatusProps(detail.proyek.status_proyek)} size="xs" />
+        ) : (
+          ew && <EarlyWarningStatusBadge status={ew.status} />
+        )}
       </div>
+
+      <ClosedProjectBanner
+        statusProyek={detail?.proyek.status_proyek}
+        alasanPembatalan={detail?.proyek.alasan_pembatalan}
+        dibatalkanOlehNama={detail?.proyek.dibatalkan_oleh_nama}
+        dibatalkanPada={detail?.proyek.dibatalkan_pada}
+      />
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
@@ -767,7 +782,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={savingFinance}
+              disabled={savingFinance || isClosed}
               className="rounded-full bg-[#245EDF] px-6 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-600 disabled:opacity-60"
             >
               {savingFinance ? 'Menyimpan…' : 'Simpan Data Keuangan'}
@@ -803,9 +818,11 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           </div>
 
           
-        <div data-tour="keuangan-status-peringatan">
-          <EarlyWarningStatusBanner analysis={ew} />
-        </div>
+        {!isClosed && (
+          <div data-tour="keuangan-status-peringatan">
+            <EarlyWarningStatusBanner analysis={ew} />
+          </div>
+        )}
 
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">

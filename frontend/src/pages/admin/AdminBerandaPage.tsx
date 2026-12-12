@@ -143,10 +143,14 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
     }
   };
 
-  const enriched = projects.map((p) => ({
-    ...p,
-    ewStatus: statusMap[p.id_proyek] ?? ('Aman' as EarlyWarningStatus),
-  }));
+  const enriched = projects.map((p) => {
+    const isClosed = p.status_proyek === 'Selesai' || p.status_proyek === 'Dibatalkan';
+    return {
+      ...p,
+      isClosed,
+      ewStatus: isClosed ? ('Aman' as EarlyWarningStatus) : (statusMap[p.id_proyek] ?? ('Aman' as EarlyWarningStatus)),
+    };
+  });
 
   const filteredList = enriched.filter((item) => {
     const q = searchTerm.toLowerCase();
@@ -155,12 +159,16 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
       item.dinas_pemberi_kerja.toLowerCase().includes(q) ||
       item.kode_proyek.toLowerCase().includes(q) ||
       (item.lokasi ?? '').toLowerCase().includes(q);
-    const matchStatus = selectedStatus === 'Semua' || item.ewStatus === selectedStatus;
+    const matchStatus =
+      selectedStatus === 'Semua'
+        ? true
+        : !item.isClosed && item.ewStatus === selectedStatus;
     return matchSearch && matchStatus;
   });
 
-  const riskyCount = enriched.filter((p) => p.ewStatus !== 'Aman').length;
-  const hasKritis = enriched.some((p) => p.ewStatus === 'Kritis');
+  const activeProjects = enriched.filter((p) => !p.isClosed);
+  const riskyCount = activeProjects.filter((p) => p.ewStatus !== 'Aman').length;
+  const hasKritis = activeProjects.some((p) => p.ewStatus === 'Kritis');
   const overallStatus: EarlyWarningStatus = hasKritis
     ? 'Kritis'
     : riskyCount > 0
@@ -297,7 +305,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
                       </span>
                       <StatusIndicator {...getProjectStatusProps(item.status_proyek)} size="xs" />
                     </div>
-                    <EarlyWarningStatusBadge status={item.ewStatus} />
+                    {!item.isClosed && <EarlyWarningStatusBadge status={item.ewStatus} />}
                   </div>
 
                   <div className="mb-2.5">

@@ -113,7 +113,13 @@ export interface UpdateUserPayload {
 // 3. PROJECT MANAGEMENT & RAB
 // ==========================================
 
-export type ProjectStatus = 'Menunggu Data Keuangan' | 'Aktif' | 'Ditunda' | 'Selesai' | string;
+export type ProjectStatus =
+  | 'Menunggu Data Keuangan'
+  | 'Aktif'
+  | 'Ditunda'
+  | 'Selesai'
+  | 'Dibatalkan'
+  | string;
 
 export type TerminStatus = 'Belum siap' | 'Siap serah' | 'Diajukan ke Dinas' | 'SP2D cair';
 
@@ -170,6 +176,9 @@ export interface Proyek {
   tanggal_mulai: string;
   tanggal_selesai: string;
   status_proyek: ProjectStatus;
+  alasan_pembatalan?: string | null;
+  dibatalkan_pada?: string | null;
+  dibatalkan_oleh_nama?: string | null;
   siap_keuangan?: boolean;
   created_at?: string;
   updated_at?: string;
@@ -194,6 +203,9 @@ export interface ProjectListItem {
   tanggal_mulai: string;
   tanggal_selesai: string;
   status_proyek: ProjectStatus;
+  alasan_pembatalan?: string | null;
+  dibatalkan_pada?: string | null;
+  dibatalkan_oleh_nama?: string | null;
   siap_keuangan?: boolean;
   pembuat?: Pick<User, 'id_pengguna' | 'nama' | 'email'> | null;
   ringkasan_rab?: {

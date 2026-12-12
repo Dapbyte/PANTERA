@@ -44,6 +44,13 @@ export const projectService = {
     return response.data.data;
   },
 
+  async markDibatalkan(idProyek: number, alasanPembatalan: string): Promise<Proyek> {
+    const response = await api.patch<ApiResponse<Proyek>>(`/projects/${idProyek}/batalkan`, {
+      alasan_pembatalan: alasanPembatalan,
+    });
+    return response.data.data;
+  },
+
   async getPmCandidates(): Promise<PmCandidate[]> {
     const response = await api.get<ApiResponse<PmCandidate[]>>('/projects/pm-candidates');
     return ensureArray<PmCandidate>(response.data?.data);
