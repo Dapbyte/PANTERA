@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ApiResponse,
@@ -18,7 +18,7 @@ export const kendalaService = {
       `/projects/${idProyek}/kendala`,
       { params: status ? { status } : undefined }
     );
-    return response.data.data;
+    return ensureArray<KendalaLapangan>(response.data?.data);
   },
 
   /**
