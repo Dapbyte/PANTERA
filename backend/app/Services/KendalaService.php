@@ -89,9 +89,17 @@ class KendalaService
             ]);
         });
 
+        $earlyWarning = $this->earlyWarningService->refresh($proyek);
+        if (isset($earlyWarning['termin_berjalan']) && is_array($earlyWarning['termin_berjalan'])) {
+            unset($earlyWarning['termin_berjalan']['nilai_tagihan']);
+        }
+        if (isset($earlyWarning['prediksi']) && is_array($earlyWarning['prediksi'])) {
+            unset($earlyWarning['prediksi']['estimasi_kerugian']);
+        }
+
         return [
             'kendala' => $kendala->load('proyek:id_proyek,kode_proyek,nama_proyek'),
-            'early_warning' => $this->earlyWarningService->refresh($proyek),
+            'early_warning' => $earlyWarning,
         ];
     }
 
@@ -117,19 +125,29 @@ class KendalaService
             ]);
         }
 
-        $kendala->update([
-            'status_penanganan' => KendalaLapangan::STATUS_RESOLVED,
-            'tanggal_resolved' => $tanggalResolved->toDateString(),
-            'catatan_penyelesaian' => $data['catatan_penyelesaian'],
-        ]);
-
         $proyekId = $kendala->id_proyek
             ?? ($kendala->id_progres ? ProgresFisik::find($kendala->id_progres)?->id_proyek : null);
         $proyek = Proyek::findOrFail((int) $proyekId);
 
+        DB::transaction(function () use ($kendala, $tanggalResolved, $data): void {
+            $kendala->update([
+                'status_penanganan' => KendalaLapangan::STATUS_RESOLVED,
+                'tanggal_resolved' => $tanggalResolved->toDateString(),
+                'catatan_penyelesaian' => $data['catatan_penyelesaian'],
+            ]);
+        });
+
+        $earlyWarning = $this->earlyWarningService->refresh($proyek);
+        if (isset($earlyWarning['termin_berjalan']) && is_array($earlyWarning['termin_berjalan'])) {
+            unset($earlyWarning['termin_berjalan']['nilai_tagihan']);
+        }
+        if (isset($earlyWarning['prediksi']) && is_array($earlyWarning['prediksi'])) {
+            unset($earlyWarning['prediksi']['estimasi_kerugian']);
+        }
+
         return [
             'kendala' => $kendala->refresh()->load('proyek:id_proyek,kode_proyek,nama_proyek'),
-            'early_warning' => $this->earlyWarningService->refresh($proyek),
+            'early_warning' => $earlyWarning,
         ];
     }
 
