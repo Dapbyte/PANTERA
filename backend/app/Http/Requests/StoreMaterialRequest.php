@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreMaterialRequest extends FormRequest
 {
@@ -23,7 +24,11 @@ class StoreMaterialRequest extends FormRequest
             'sifat_pengajuan' => ['required', 'in:Rutin,Darurat'],
             'tanggal_butuh' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1990-01-01', 'before_or_equal:2100-12-31'],
             'catatan_lapangan' => ['nullable', 'string', 'max:1000'],
-            'id_arsip_ref' => ['nullable', 'integer', 'exists:arsip_dokumen,id_arsip'],
+            'id_arsip_ref' => [
+                'nullable',
+                'integer',
+                Rule::exists('arsip_dokumen', 'id_arsip')->where('id_proyek', $this->input('id_proyek')),
+            ],
 
             'items' => ['required', 'array', 'min:1'],
             'items.*.nama_material' => ['required', 'string', 'max:255'],
