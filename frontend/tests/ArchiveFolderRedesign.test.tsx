@@ -243,7 +243,7 @@ describe('Archive Folder & Repository Redesign', () => {
     fireEvent.click(screen.getByRole('button', { name: /Kembali/i }));
 
     // Pencarian mengeliminasi folder yang tidak relevan
-    const searchInput = screen.getByRole('searchbox', {
+    const searchInput = screen.getByRole('textbox', {
       name: /Cari kode arsip, judul dokumen, nomor surat, atau proyek/i,
     });
     fireEvent.change(searchInput, { target: { value: 'Drainase' } });
