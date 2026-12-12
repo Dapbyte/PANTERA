@@ -36,13 +36,7 @@ export const AssignPmModal: React.FC<AssignPmModalProps> = ({ target, onClose })
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (target) {
-      setSelectedNewPmId(
-        target.mode === 'single' && target.currentPmId ? String(target.currentPmId) : ''
-      );
-    } else {
-      setSelectedNewPmId('');
-    }
+    setSelectedNewPmId('');
   }, [target]);
 
   const { data: pmCandidates = [] } = useQuery<PmCandidate[]>({
@@ -53,10 +47,9 @@ export const AssignPmModal: React.FC<AssignPmModalProps> = ({ target, onClose })
 
   if (!target) return null;
 
-  const availableCandidates =
-    target.mode === 'all'
-      ? pmCandidates.filter((pm) => pm.id_pengguna !== target.currentPmId)
-      : pmCandidates;
+  const availableCandidates = target.currentPmId
+    ? pmCandidates.filter((pm) => pm.id_pengguna !== target.currentPmId)
+    : pmCandidates;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
