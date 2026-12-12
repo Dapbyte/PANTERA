@@ -28,6 +28,10 @@ class EnsureUserHasRole
             return $this->errorResponse('Akses ditolak: Akun pengguna dinonaktifkan.', 403);
         }
 
+        if ($user->must_change_password && ! $request->is('api/auth/*')) {
+            return $this->errorResponse('Anda wajib mengganti kata sandi sementara sebelum mengakses fitur sistem.', 403);
+        }
+
         // Normalisasi daftar role (mendukung 'role:Direktur' dan 'role:Direktur,Keuangan')
         $allowedRoles = [];
         foreach ($roles as $role) {
