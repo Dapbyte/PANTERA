@@ -34,6 +34,15 @@ class ProgressService
             ]);
         }
 
+        $tanggalLapor = substr((string) ($data['tanggal_lapor'] ?? now()->toDateString()), 0, 10);
+        $latestTanggal = $proyek->progresFisik()->max('tanggal_lapor');
+        if (is_string($latestTanggal) && $latestTanggal !== '' && $tanggalLapor < substr($latestTanggal, 0, 10)) {
+            $latestFormatted = substr($latestTanggal, 0, 10);
+            throw ValidationException::withMessages([
+                'tanggal_lapor' => "Tanggal laporan progres ({$tanggalLapor}) tidak boleh lebih awal dari laporan terakhir ({$latestFormatted}).",
+            ]);
+        }
+
         $uploadedFiles = [];
         if ($foto instanceof UploadedFile) {
             $uploadedFiles[] = $foto;
@@ -66,10 +75,18 @@ class ProgressService
             ]);
         });
 
+        $earlyWarning = $this->earlyWarningService->refresh($proyek);
+        if (isset($earlyWarning['termin_berjalan']) && is_array($earlyWarning['termin_berjalan'])) {
+            unset($earlyWarning['termin_berjalan']['nilai_tagihan']);
+        }
+        if (isset($earlyWarning['prediksi']) && is_array($earlyWarning['prediksi'])) {
+            unset($earlyWarning['prediksi']['estimasi_kerugian']);
+        }
+
         return [
             'progres' => $progres,
             'milestone_tercapai' => $this->evaluasiMilestone($proyek, $persentase),
-            'early_warning' => $this->earlyWarningService->refresh($proyek),
+            'early_warning' => $earlyWarning,
         ];
     }
 
