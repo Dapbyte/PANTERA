@@ -141,3 +141,12 @@ export function applyServerErrorsToForm<TFieldValues extends FieldValues>(
 
   return applied;
 }
+
+/**
+ * Memastikan nilai dari API selalu berupa array yang aman sebelum dipetakan.
+ */
+export function ensureArray<T>(value: readonly T[] | null | undefined): T[];
+export function ensureArray<T>(value: unknown): T[];
+export function ensureArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
