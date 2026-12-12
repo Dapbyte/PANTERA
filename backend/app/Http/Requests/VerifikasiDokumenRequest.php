@@ -20,7 +20,7 @@ class VerifikasiDokumenRequest extends FormRequest
         return [
             'status_verifikasi' => ['required', 'boolean'],
             // Alasan wajib diisi bila verifikasi dicabut (status_verifikasi = false)
-            'catatan_revisi' => ['required_if:status_verifikasi,false', 'nullable', 'string', 'max:2000'],
+            'catatan_revisi' => ['required_if:status_verifikasi,false,0', 'nullable', 'string', 'max:2000'],
         ];
     }
 
