@@ -27,7 +27,7 @@ class UpdateProjectFinanceRequest extends FormRequest
             'total_pagu' => ['required', 'numeric', 'gte:0'],
             'termin' => ['required', 'array', 'min:1'],
             'termin.*.id_termin' => ['nullable', 'integer'],
-            'termin.*.nomor_termin' => ['required', 'integer', 'min:1'],
+            'termin.*.nomor_termin' => ['required', 'integer', 'min:1', 'distinct'],
             'termin.*.target_persentase' => ['required', 'numeric', 'min:0', 'max:100'],
             'termin.*.nilai_tagihan' => ['required', 'numeric', 'gt:0'],
             'termin.*.tenggat_waktu' => ['required', 'date'],
