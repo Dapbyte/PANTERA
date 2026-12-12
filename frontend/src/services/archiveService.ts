@@ -1,5 +1,5 @@
 import type { ArchiveCategoriesResponse } from '../types/contracts';
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ArchiveDetailResponseData,
@@ -15,7 +15,11 @@ import type {
 export const archiveService = {
   async getCategories(): Promise<ArchiveCategoriesResponse> {
     const response = await api.get<ApiResponse<ArchiveCategoriesResponse>>('/archive/categories');
-    return response.data.data;
+    const data = response.data?.data;
+    return {
+      baru: ensureArray(data?.baru),
+      lama: ensureArray(data?.lama),
+    };
   },
   /**
    * Pencarian & daftar arsip dengan pagination & pengurutan (selalu 200 OK).
@@ -24,7 +28,11 @@ export const archiveService = {
     const response = await api.get<ApiResponse<ArchivePaginatedResponse>>('/archive', {
       params: filters,
     });
-    return response.data.data;
+    const data = response.data.data;
+    return {
+      ...data,
+      items: ensureArray(data?.items),
+    };
   },
 
   async getArchiveDetail(idArsip: number): Promise<ArchiveDetailResponseData> {
