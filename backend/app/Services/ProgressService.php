@@ -25,6 +25,12 @@ class ProgressService
      */
     public function create(Proyek $proyek, int $pelaporId, array $data, ?UploadedFile $foto = null, array $fotos = []): array
     {
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek berstatus {$proyek->status_proyek} tidak dapat menerima laporan progres baru.",
+            ]);
+        }
+
         $persentase = (float) $data['persentase_realisasi'];
         $tertinggi = (float) $proyek->progresFisik()->max('persentase_realisasi');
 

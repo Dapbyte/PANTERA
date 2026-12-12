@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\Termin;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 use Tests\Support\ProyekUji;
 
@@ -165,4 +167,105 @@ test('E2E Case 3: force change password backend enforcement & Alih PM pada revis
         'catatan_lapangan' => 'Semen Gresik PCC 50kg',
         'items' => [['nama_material' => 'Semen Gresik PCC', 'volume' => 10, 'satuan' => 'sak']],
     ])->assertStatus(200)->assertJsonPath('data.status_approval', 'Diajukan');
+});
+
+test('E2E Case 4: vendor list cache hit di database driver aman terhadap serializable_classes=false', function () {
+    $keuangan = ProyekUji::user('Keuangan');
+    config(['cache.default' => 'database', 'cache.serializable_classes' => false]);
+    Cache::store('database')->flush();
+
+    Sanctum::actingAs($keuangan);
+    $this->postJson('/api/vendors', [
+        'nama_vendor' => 'PT Beton Prima Nusantara',
+    ])->assertStatus(201)->assertJsonPath('data.nama_vendor', 'PT Beton Prima Nusantara');
+
+    // Cache miss -> menulis ke tabel cache database
+    $this->getJson('/api/vendors')
+        ->assertStatus(200)
+        ->assertJsonPath('data.0.nama_vendor', 'PT Beton Prima Nusantara');
+
+    // Cache hit -> unserialize dengan allowed_classes=false harus tetap berupa array valid
+    $this->getJson('/api/vendors')
+        ->assertStatus(200)
+        ->assertJsonPath('data.0.nama_vendor', 'PT Beton Prima Nusantara');
+});
+
+test('E2E Case 5: validasi Selesai Normal, pembatalan proyek read-only, dan Early Warning proyek tertutup', function () {
+    $pm = ProyekUji::user('ProjectManager');
+    $direktur = ProyekUji::user('Direktur');
+    $keuangan = ProyekUji::user('Keuangan');
+
+    $proyek = ProyekUji::buat($pm, [
+        'tanggal_mulai' => now()->subDays(10)->toDateString(),
+        'tanggal_selesai' => now()->addYears(2)->toDateString(),
+    ]);
+
+    // 1. Selesai Normal wajib ditolak jika progres < 100% atau termin belum cair
+    Sanctum::actingAs($pm);
+    $this->patchJson("/api/projects/{$proyek->id_proyek}/selesai")
+        ->assertStatus(422)
+        ->assertJsonValidationErrors('status_proyek', 'errors');
+
+    // Lengkapi progres 100% dan cairkan seluruh termin -> Selesai Normal berhasil
+    $this->postJson("/api/projects/{$proyek->id_proyek}/progress", [
+        'tanggal_lapor' => now()->toDateString(),
+        'persentase_realisasi' => 100,
+        'deskripsi_pekerjaan' => 'Pekerjaan selesai 100%.',
+    ])->assertStatus(201);
+
+    Termin::where('id_proyek', $proyek->id_proyek)->update([
+        'status_penagihan' => Termin::STATUS_SP2D_CAIR,
+    ]);
+
+    $this->patchJson("/api/projects/{$proyek->id_proyek}/selesai")
+        ->assertStatus(200)
+        ->assertJsonPath('data.status_proyek', 'Selesai');
+
+    // Early Warning untuk proyek Selesai harus non-aktif (Aman, 0 keterlambatan)
+    $this->getJson("/api/projects/{$proyek->id_proyek}/early-warning")
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'Aman')
+        ->assertJsonPath('data.prediksi.estimasi_hari_terlambat', 0);
+
+    // 2. Pembatalan sepihak oleh Direktur dengan alasan wajib -> mengunci proyek jadi read-only
+    $proyekBatal = ProyekUji::buat($pm);
+
+    Sanctum::actingAs($direktur);
+    $this->patchJson("/api/projects/{$proyekBatal->id_proyek}/batalkan", [
+        'alasan_pembatalan' => 'pendek',
+    ])->assertStatus(422)->assertJsonValidationErrors('alasan_pembatalan', 'errors');
+
+    $this->patchJson("/api/projects/{$proyekBatal->id_proyek}/batalkan", [
+        'alasan_pembatalan' => 'Pemberi kerja membatalkan kontrak secara sepihak berdasarkan surat resmi.',
+    ])->assertStatus(200)
+        ->assertJsonPath('data.status_proyek', 'Dibatalkan')
+        ->assertJsonPath('data.alasan_pembatalan', 'Pemberi kerja membatalkan kontrak secara sepihak berdasarkan surat resmi.');
+
+    // Mutasi progres, kendala, material, dan keuangan ditolak 422 pada proyek Dibatalkan
+    Sanctum::actingAs($pm);
+    $this->postJson("/api/projects/{$proyekBatal->id_proyek}/progress", [
+        'tanggal_lapor' => now()->toDateString(),
+        'persentase_realisasi' => 10,
+        'deskripsi_pekerjaan' => 'Coba input progres setelah batal',
+    ])->assertStatus(422);
+
+    $this->postJson("/api/projects/{$proyekBatal->id_proyek}/kendala", [
+        'judul_kendala' => 'Kendala baru',
+        'kategori_kendala' => 'Teknis',
+        'tingkat_keparahan' => 'Ringan',
+        'deskripsi_kendala' => 'Coba input kendala setelah batal',
+        'estimasi_hari_tertunda' => 1,
+    ])->assertStatus(422);
+
+    $this->postJson('/api/material-requests', [
+        'id_proyek' => $proyekBatal->id_proyek,
+        'sifat_pengajuan' => 'Rutin',
+        'items' => [['nama_material' => 'Besi', 'volume' => 5, 'satuan' => 'batang']],
+    ])->assertStatus(422);
+
+    Sanctum::actingAs($keuangan);
+    $this->getJson("/api/projects/{$proyekBatal->id_proyek}/early-warning")
+        ->assertStatus(200)
+        ->assertJsonPath('data.status', 'Aman')
+        ->assertJsonPath('data.prediksi.estimasi_hari_terlambat', 0);
 });

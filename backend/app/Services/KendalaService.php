@@ -32,6 +32,12 @@ class KendalaService
         array $fotos = [],
         ?string $defaultPenanggungJawab = null
     ): array {
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek berstatus {$proyek->status_proyek} tidak dapat menerima laporan kendala baru.",
+            ]);
+        }
+
         $progres = null;
         if (! empty($data['id_progres'])) {
             $progres = ProgresFisik::where('id_proyek', $proyek->id_proyek)->find($data['id_progres']);

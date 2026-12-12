@@ -40,6 +40,9 @@ final class ProyekPmResource extends JsonResource
             'tanggal_mulai' => Tanggal::format($this->tanggal_mulai),
             'tanggal_selesai' => Tanggal::format($this->tanggal_selesai),
             'status_proyek' => (string) $this->status_proyek,
+            'alasan_pembatalan' => $this->alasan_pembatalan,
+            'dibatalkan_pada' => Tanggal::format($this->dibatalkan_pada),
+            'dibatalkan_oleh_nama' => $this->relationLoaded('dibatalkanOleh') ? $this->dibatalkanOleh?->nama : null,
             'siap_keuangan' => $this->isFinanciallyReady(),
             'pembuat' => $this->relationLoaded('pembuat') && $this->pembuat ? [
                 'id_pengguna' => (int) $this->pembuat->id_pengguna,

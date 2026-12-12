@@ -222,6 +222,43 @@ class ProjectController extends Controller
     }
 
     /**
+     * ProjectManager pemilik proyek atau Direktur membatalkan proyek dengan alasan wajib.
+     */
+    public function markDibatalkan(Request $request, int $id_proyek): JsonResponse
+    {
+        $proyek = Proyek::find($id_proyek);
+        if (! $proyek) {
+            return $this->errorResponse('Proyek tidak ditemukan.', 404);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! $user->canAccessProyek($id_proyek)) {
+            return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
+        }
+
+        $validated = $request->validate([
+            'alasan_pembatalan' => ['required', 'string', 'min:10', 'max:1000'],
+        ], [
+            'alasan_pembatalan.required' => 'Alasan pembatalan proyek wajib diisi.',
+            'alasan_pembatalan.min' => 'Alasan pembatalan minimal 10 karakter agar terdokumentasi jelas.',
+        ]);
+
+        $updated = $this->projectService->markDibatalkan($proyek, $user, (string) $validated['alasan_pembatalan']);
+        $payload = $user->isProjectManager()
+            ? (new ProyekPmResource($updated))->resolve()
+            : array_merge($updated->toArray(), [
+                'siap_keuangan' => $updated->isFinanciallyReady(),
+                'dibatalkan_oleh_nama' => $updated->dibatalkanOleh?->nama,
+            ]);
+
+        return $this->successResponse(
+            $payload,
+            'Proyek berhasil ditandai Dibatalkan.'
+        );
+    }
+
+    /**
      * ProjectManager menghapus proyek miliknya yang masih Menunggu Data Keuangan.
      */
     public function destroy(Request $request, int $id_proyek): JsonResponse

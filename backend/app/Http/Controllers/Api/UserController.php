@@ -146,7 +146,7 @@ class UserController extends Controller
 
         if ($willDisableOrChangePm) {
             $hasOpenProjects = Proyek::where('id_pembuat', $user->id_pengguna)
-                ->where('status_proyek', '!=', Proyek::STATUS_SELESAI)
+                ->whereNotIn('status_proyek', [Proyek::STATUS_SELESAI, Proyek::STATUS_DIBATALKAN])
                 ->exists();
             if ($hasOpenProjects) {
                 return $this->errorResponse(

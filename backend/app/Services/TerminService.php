@@ -316,6 +316,13 @@ class TerminService
 
     protected function pastikanBelumDiajukan(Termin $termin): void
     {
+        $proyek = Proyek::find($termin->id_proyek);
+        if ($proyek && $proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek berstatus {$proyek->status_proyek} bersifat baca-saja sehingga dokumen termin tidak dapat diubah.",
+            ]);
+        }
+
         if (in_array($termin->status_penagihan, [Termin::STATUS_DIAJUKAN, Termin::STATUS_SP2D_CAIR], true)) {
             throw ValidationException::withMessages([
                 'status_penagihan' => 'Dokumen tidak dapat diubah karena termin berstatus '.$termin->status_penagihan.'.',

@@ -21,6 +21,8 @@ class Proyek extends Model
 
     public const STATUS_SELESAI = 'Selesai';
 
+    public const STATUS_DIBATALKAN = 'Dibatalkan';
+
     protected $table = 'proyek';
 
     protected $primaryKey = 'id_proyek';
@@ -38,6 +40,9 @@ class Proyek extends Model
         'tanggal_mulai',
         'tanggal_selesai',
         'status_proyek',
+        'alasan_pembatalan',
+        'dibatalkan_pada',
+        'dibatalkan_oleh',
     ];
 
     protected function casts(): array
@@ -48,7 +53,13 @@ class Proyek extends Model
             'longitude' => 'float',
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
+            'dibatalkan_pada' => 'datetime',
         ];
+    }
+
+    public function isClosed(): bool
+    {
+        return in_array($this->status_proyek, [self::STATUS_SELESAI, self::STATUS_DIBATALKAN], true);
     }
 
     /**
@@ -67,6 +78,12 @@ class Proyek extends Model
     public function pembuat(): BelongsTo
     {
         return $this->belongsTo(User::class, 'id_pembuat', 'id_pengguna');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function dibatalkanOleh(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'dibatalkan_oleh', 'id_pengguna');
     }
 
     /** @return HasOne<Rab, $this> */

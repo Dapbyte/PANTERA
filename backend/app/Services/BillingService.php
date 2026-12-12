@@ -117,6 +117,13 @@ class BillingService
 
     protected function pastikanStatus(Termin $termin, string $diharapkan, string $pesan): void
     {
+        $proyek = Proyek::find($termin->id_proyek);
+        if ($proyek && $proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek berstatus {$proyek->status_proyek} bersifat baca-saja sehingga penagihan termin tidak dapat diubah.",
+            ]);
+        }
+
         if ($termin->status_penagihan !== $diharapkan) {
             throw ValidationException::withMessages(['status_penagihan' => $pesan]);
         }
