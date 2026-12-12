@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\RequestMaterial;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class ApproveMaterialRequest extends FormRequest
 {
@@ -36,11 +38,18 @@ class ApproveMaterialRequest extends FormRequest
      */
     public function rules(): array
     {
+        $material = RequestMaterial::find((int) $this->route('id_request'));
+        $idProyek = $material ? (int) $material->id_proyek : 0;
+
         return [
             'keputusan' => ['required', 'in:Disetujui,Revisi'],
             'catatan_direktur' => ['nullable', 'string', 'max:1000'],
             'alasan_penolakan' => ['required_if:keputusan,Revisi', 'nullable', 'string', 'max:1000'],
-            'id_arsip_ref' => ['nullable', 'integer', 'exists:arsip_dokumen,id_arsip'],
+            'id_arsip_ref' => [
+                'nullable',
+                'integer',
+                Rule::exists('arsip_dokumen', 'id_arsip')->where('id_proyek', $idProyek),
+            ],
         ];
     }
 
