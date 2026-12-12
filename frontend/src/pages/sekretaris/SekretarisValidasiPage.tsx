@@ -7,7 +7,7 @@ import {
   type SkemaPembayaran,
   type Vendor,
 } from '../../services';
-import { extractApiError, extractApiFieldErrors } from '../../lib/api';
+import { ensureArray, extractApiError, extractApiFieldErrors } from '../../lib/api';
 import { formatRupiah, formatSatuan, formatTanggal } from '../../lib/formatters';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
@@ -86,18 +86,19 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
 
   useEffect(() => {
     if (!pengajuan || initializedReqIdRef.current === pengajuan.id_request) return;
-    initializedReqIdRef.current = pengajuan.id_request;
 
     const nextDrafts: Record<number, ItemFinanceDraft> = {};
-    for (const item of pengajuan.item_material ?? []) {
+    for (const item of ensureArray(pengajuan.item_material)) {
+      const isUnreviewed = item.estimasi_harga === null && !item.vendor_pengganti;
       nextDrafts[item.id_item] = {
-        ketersediaan_vendor: item.ketersediaan_vendor ?? true,
+        ketersediaan_vendor: isUnreviewed ? true : Boolean(item.ketersediaan_vendor),
         vendor_nama: item.vendor_nama ?? '',
         vendor_pengganti: item.vendor_pengganti ?? '',
         harga_satuan: item.estimasi_harga !== null ? Number(item.estimasi_harga) || 0 : 0,
       };
     }
     const timer = window.setTimeout(() => {
+      initializedReqIdRef.current = pengajuan.id_request;
       setItemDrafts(nextDrafts);
       if (pengajuan.skema_pembayaran) {
         setSkema(pengajuan.skema_pembayaran);
@@ -391,14 +392,15 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                           value={draft.vendor_nama}
                           placeholder="Pilih atau cari vendor..."
                           options={(() => {
-                            const names = new Set<string>(vendors.map((v) => v.nama_vendor));
+                            const safeVendors = ensureArray(vendors);
+                            const names = new Set<string>(safeVendors.map((v) => v.nama_vendor));
                             if (draft.vendor_nama.trim()) {
                               names.add(draft.vendor_nama.trim());
                             }
                             return Array.from(names)
                               .sort((a, b) => a.localeCompare(b, 'id'))
                               .map((name) => {
-                                const found = vendors.find((v) => v.nama_vendor === name);
+                                const found = safeVendors.find((v) => v.nama_vendor === name);
                                 return {
                                   value: name,
                                   label: found?.kontak ? `${name} (${found.kontak})` : name,
