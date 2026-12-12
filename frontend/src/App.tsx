@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { DESKTOP_VIEW_SPRING, useIsDesktop } from './lib/motionPresets';
@@ -11,7 +11,7 @@ import { useUiFeedback } from './context/uiFeedbackStore';
 import { ForceChangePasswordModal, SkeletonDashboard } from './components/ui';
 import { INTRO_SEEN_KEY, PanteraIntroSplash } from './components/common/PanteraIntroSplash';
 import { clearAuthStorage, isValidPanteraRole } from './lib/session';
-import { shouldShowTour, startTour } from './components/onboarding/startTour';
+import { isOnboardingPath, shouldShowTour, startTour } from './components/onboarding/startTour';
 import { clearUrlParams, notifyUrlChange, useUrlId } from './lib/urlState';
 
 // Halaman Administrator
@@ -36,6 +36,8 @@ import { AdminBerandaPage } from './pages/admin/AdminBerandaPage';
 import { AdminProyekDetailPage } from './pages/admin/AdminProyekDetailPage';
 import { AdminKendalaPage } from './pages/admin/AdminKendalaPage';
 import { AdminArsipPage } from './pages/admin/AdminArsipPage';
+
+const OnboardingSandbox = lazy(() => import('./components/onboarding/OnboardingSandbox'));
 
 const ROLE_PREFIX: Record<UserRole, string> = {
   Administrator: 'administrator',
@@ -69,6 +71,9 @@ function resolveTabFromPath(
   const expectedPrefix = ROLE_PREFIX[role];
   const rawPrefix = segments[0] ?? '';
   const rawTab = segments[1] ?? getDefaultTab(role);
+  if (isOnboardingPath(role, pathname)) {
+    return { tab: getDefaultTab(role), needsCanonical: false };
+  }
 
   const isLegacyKeuangan = role === 'Keuangan' && rawPrefix === 'sekretaris';
   const isLegacyPm = role === 'ProjectManager' && rawPrefix === 'admin';
@@ -325,7 +330,7 @@ export default function App() {
     }
 
     const resolved = resolveTabFromPath(user.peran, window.location.pathname);
-    if (resolved.needsCanonical) {
+    if (resolved.needsCanonical || (user.must_change_password && isOnboardingPath(user.peran, window.location.pathname))) {
       window.history.replaceState(
         null,
         '',
@@ -448,6 +453,27 @@ export default function App() {
     );
   }
 
+  if (!user.must_change_password && isOnboardingPath(user.peran, window.location.pathname)) {
+    return (
+      <MotionConfig reducedMotion="never">
+        {introOverlay}
+        <Suspense fallback={<div className="min-h-screen bg-[#f4f7fb] p-6">Memuat ruang latihan PANTERA...</div>}>
+          {!showIntro && <OnboardingSandbox key={`${user.id_pengguna}-${user.peran}`} user={user}>
+            {({ tab, onSelectTab, onExit }) => (
+              <AuthenticatedShell
+                user={user}
+                showIntro={false}
+                currentTab={tab}
+                onSelectTab={onSelectTab}
+                onUserUpdated={() => undefined}
+                onLogout={onExit}
+              />
+            )}
+          </OnboardingSandbox>}
+        </Suspense>
+      </MotionConfig>
+    );
+  }
   return (
     <MotionConfig reducedMotion="never">
       {introOverlay}

@@ -114,6 +114,9 @@ export const archiveService = {
 
   getDigitalFileUrl(pathDigital: string | null): string | null {
     if (!pathDigital) return null;
+    if (/\/onboarding\/?$/.test(window.location.pathname)) {
+      return pathDigital.startsWith('data:image/') ? pathDigital : null;
+    }
     if (pathDigital.startsWith('http://') || pathDigital.startsWith('https://')) {
       return pathDigital;
     }

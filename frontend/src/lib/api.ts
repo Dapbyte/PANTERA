@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import type { ApiResponse } from '../types/api';
+import { getTrainingAdapter, isTrainingLocation } from '../components/onboarding/trainingTransport';
 import {
   TOKEN_KEY,
   USER_KEY,
@@ -20,6 +21,19 @@ export const api = axios.create({
 // Request Interceptor: Otomatis menyematkan Bearer token jika tersedia di localStorage
 api.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    const trainingAdapter = getTrainingAdapter();
+    // Keep training fail-closed even if browser history changes during a render.
+    if (trainingAdapter) {
+      config.adapter = trainingAdapter;
+      config.headers.delete('Authorization');
+      return config;
+    }
+    if (isTrainingLocation()) {
+      // Only session verification is permitted before the training shell mounts.
+      if (config.method !== 'get' || config.url !== '/auth/me') {
+        return Promise.reject(new Error('Ruang latihan belum siap; permintaan tidak dikirim.'));
+      }
+    }
     const token = localStorage.getItem(TOKEN_KEY);
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;

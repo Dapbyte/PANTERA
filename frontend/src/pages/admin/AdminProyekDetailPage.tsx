@@ -631,6 +631,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <button
                 type="button"
+                data-tour="pm-open-progres"
                 onClick={() => setFeatureView('progres')}
                 className="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md"
               >
@@ -657,6 +658,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
               <button
                 type="button"
                 disabled={!siapKeuangan}
+                data-tour="pm-open-material"
                 onClick={() => siapKeuangan && setFeatureView('material')}
                 className={`group flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition ${
                   siapKeuangan
@@ -700,6 +702,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
               <button
                 type="button"
                 disabled={!siapKeuangan}
+                data-tour="pm-open-checklist"
                 onClick={() => siapKeuangan && setFeatureView('termin')}
                 className={`group flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition ${
                   siapKeuangan
@@ -764,6 +767,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={progresTab === 'riwayat'}
+                  data-tour="pm-progress-history"
                   onClick={() => setProgresTab('riwayat')}
                   className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
                     progresTab === 'riwayat'
@@ -791,6 +795,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={progresTab === 'form'}
+                  data-tour="pm-progress-new"
                   onClick={() => setProgresTab('form')}
                   className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
                     progresTab === 'form'
@@ -960,7 +965,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   })()
                 )
               ) : (
-                <form onSubmit={handleSimpanProgres} noValidate className="space-y-5 text-sm">
+                <form data-tour="pm-progress-form" onSubmit={handleSimpanProgres} noValidate className="space-y-5 text-sm">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-1.5 block font-semibold text-gray-700">

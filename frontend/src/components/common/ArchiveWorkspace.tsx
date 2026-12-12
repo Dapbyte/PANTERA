@@ -79,6 +79,7 @@ import {
 const FOLDER_COLORS_STORAGE_KEY = 'pantera_archive_folder_colors_v1';
 
 function readStoredFolderColors(): Record<string, string> {
+  if (/\/onboarding\/?$/.test(window.location.pathname)) return {};
   try {
     const raw = window.localStorage.getItem(FOLDER_COLORS_STORAGE_KEY);
     if (!raw) return {};
@@ -98,6 +99,7 @@ function readStoredFolderColors(): Record<string, string> {
 }
 
 function saveStoredFolderColors(colors: Record<string, string>): void {
+  if (/\/onboarding\/?$/.test(window.location.pathname)) return;
   try {
     window.localStorage.setItem(FOLDER_COLORS_STORAGE_KEY, JSON.stringify(colors));
   } catch {
