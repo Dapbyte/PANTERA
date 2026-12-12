@@ -13,15 +13,22 @@ class VendorController extends Controller
 {
     use ApiResponse;
 
+    private const CACHE_KEY = 'vendors.list.v2';
+
     /**
      * Daftar vendor material konstruksi.
      */
     public function index(): JsonResponse
     {
         $vendors = Cache::remember(
-            'vendors.list',
+            self::CACHE_KEY,
             now()->addHours(6),
-            fn (): array => Vendor::query()->orderBy('nama_vendor')->get()->values()->all()
+            fn (): array => array_values(
+                Vendor::query()
+                    ->orderBy('nama_vendor')
+                    ->get(['id_vendor', 'nama_vendor', 'kontak', 'catatan', 'created_at', 'updated_at'])
+                    ->toArray()
+            )
         );
 
         return $this->successResponse($vendors, 'Daftar vendor berhasil dimuat.');
@@ -43,10 +50,11 @@ class VendorController extends Controller
 
         $vendor = Vendor::query()->create([
             'nama_vendor' => trim((string) $validated['nama_vendor']),
-            'kontak' => isset($validated['kontak']) ? trim((string) $validated['kontak']) : null,
-            'catatan' => isset($validated['catatan']) ? trim((string) $validated['catatan']) : null,
+            'kontak' => isset($validated['kontak']) && trim((string) $validated['kontak']) !== '' ? trim((string) $validated['kontak']) : null,
+            'catatan' => isset($validated['catatan']) && trim((string) $validated['catatan']) !== '' ? trim((string) $validated['catatan']) : null,
         ]);
 
+        Cache::forget(self::CACHE_KEY);
         Cache::forget('vendors.list');
 
         return $this->successResponse($vendor, 'Vendor berhasil ditambahkan.', 201);
