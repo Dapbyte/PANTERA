@@ -236,13 +236,13 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
         total_pagu: totalPagu,
         termin: terminSetupList,
       });
+      await invalidateAll();
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
       setFinanceInitProjectId(null);
       showToast({
         type: 'success',
         message: 'Data keuangan proyek berhasil disimpan. Status proyek kini Aktif.',
       });
-      await invalidateAll();
-      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
     } catch (err: unknown) {
       setFinanceErr(extractApiError(err, 'Gagal menyimpan data keuangan proyek.'));
     } finally {
@@ -778,7 +778,12 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
 
       {/* TAB 1: PERINGATAN DINI */}
       {activeTab === 'peringatan' && (
-        siapKeuangan && ew ? (
+        !siapKeuangan ? (
+          renderLockedKeuanganCard(
+            'Peringatan Dini Terkunci',
+            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka analisis peringatan dini dan Kurva S.'
+          )
+        ) : ew ? (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-3">
             <DownloadPerformanceReportButton
@@ -971,10 +976,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           </div>
         </div>
         ) : (
-          renderLockedKeuanganCard(
-            'Peringatan Dini Terkunci',
-            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka analisis peringatan dini dan Kurva S.'
-          )
+          <SkeletonDashboard />
         )
       )}
 
@@ -994,7 +996,12 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
 
       {/* TAB 3: BERKAS CHECKLIST (Preview Inline + Verifikasi oleh Keuangan) */} 
       {activeTab === 'berkas' && (
-        checklist ? (
+        !siapKeuangan ? (
+          renderLockedKeuanganCard(
+            'Berkas Checklist Terkunci',
+            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka verifikasi berkas checklist.'
+          )
+        ) : checklist ? (
         <div
           data-tour="keuangan-berkas-checklist"
           className="space-y-5">
@@ -1280,17 +1287,19 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           </div>
         </div>
         ) : (
-          renderLockedKeuanganCard(
-            'Berkas Checklist Terkunci',
-            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka verifikasi berkas checklist.'
-          )
+          <SkeletonDashboard />
         )
       )}
 
       {/* TAB 3: PENAGIHAN & SP2D */}
       
 {activeTab === 'penagihan' && (
-  selectedTermin ? (
+  !siapKeuangan ? (
+    renderLockedKeuanganCard(
+      'Penagihan & SP2D Terkunci',
+      'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka proses penagihan dan pencairan SP2D.'
+    )
+  ) : selectedTermin ? (
   <div
     data-tour="keuangan-penagihan-sp2d"
     className="space-y-6 rounded-2xl border border-gray-100 bg-white p-6 text-xs shadow-sm sm:p-8">
@@ -1508,10 +1517,7 @@ export const SekretarisTerminDetailPage: React.FC<SekretarisTerminDetailPageProp
           )}
         </div>
         ) : (
-          renderLockedKeuanganCard(
-            'Penagihan & SP2D Terkunci',
-            'Data keuangan, pagu RAB, dan jadwal termin proyek ini belum dilengkapi. Lengkapi data keuangan terlebih dahulu untuk membuka proses penagihan dan pencairan SP2D.'
-          )
+          <SkeletonDashboard />
         )
       )}
       {previewDoc && (

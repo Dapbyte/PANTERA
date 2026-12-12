@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import type {
   ApiResponse,
   ApproveMaterialPayload,
@@ -17,7 +17,7 @@ export const materialService = {
     const response = await api.get<ApiResponse<RequestMaterial[]>>('/material-requests', {
       params: filters,
     });
-    return response.data.data;
+    return ensureArray<RequestMaterial>(response.data?.data);
   },
 
   /**
@@ -25,7 +25,12 @@ export const materialService = {
    */
   async getDetail(idRequest: number): Promise<RequestMaterial> {
     const response = await api.get<ApiResponse<RequestMaterial>>(`/material-requests/${idRequest}`);
-    return response.data.data;
+    const data = response.data.data;
+    return {
+      ...data,
+      item_material: ensureArray(data?.item_material),
+      riwayat_revisi: ensureArray(data?.riwayat_revisi),
+    };
   },
 
   /**

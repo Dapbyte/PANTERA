@@ -44,8 +44,12 @@ class StoreArsipRequest extends FormRequest
             'ruang_simpan' => ['required_if:tipe_penyimpanan,Fisik,Hibrida', 'nullable', 'string', 'max:255'],
             'keterangan_posisi' => ['nullable', 'string', 'max:255'],
 
-            // Referensi silang transaksi material opsional
-            'id_request' => ['nullable', 'integer', 'exists:request_material,id_request'],
+            // Referensi silang transaksi material opsional (harus pada proyek yang sama)
+            'id_request' => [
+                'nullable',
+                'integer',
+                Rule::exists('request_material', 'id_request')->where('id_proyek', $this->input('id_proyek')),
+            ],
         ];
     }
 

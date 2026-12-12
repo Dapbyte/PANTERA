@@ -215,7 +215,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
               </div>
             </div>
 
-            <div className={`flex flex-col gap-1 rounded-2xl p-4 shadow-md ${tone.cardBg}`}>
+            <div data-tour="pm-early-warning" className={`flex flex-col gap-1 rounded-2xl p-4 shadow-md ${tone.cardBg}`}>
               <div className="flex items-start justify-between gap-1">
                 <span
                   className={`text-[9px] font-semibold uppercase tracking-wider leading-tight ${tone.cardSubtext}`}
@@ -250,6 +250,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
                   whileHover={isDesktop ? { y: -1, scale: 1.03 } : undefined}
                   whileTap={isDesktop ? { scale: 0.95 } : undefined}
                   transition={DESKTOP_BUTTON_SPRING}
+                  data-tour={`pm-filter-${st}`}
                   onClick={() => setSelectedStatus(st)}
                   className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
                     selectedStatus === st
@@ -285,6 +286,7 @@ export const AdminBerandaPage: React.FC<AdminBerandaPageProps> = ({ onSelectProy
                   whileHover={isDesktop ? { x: 5, y: -2 } : undefined}
                   whileTap={isDesktop ? { scale: 0.985 } : undefined}
                   transition={DESKTOP_CARD_SPRING}
+                  data-tour={`pm-project-${item.kode_proyek}`}
                   onClick={() => onSelectProyek(item.id_proyek)}
                   className="w-full rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/20"
                 >

@@ -631,6 +631,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <button
                 type="button"
+                data-tour="pm-open-progres"
                 onClick={() => setFeatureView('progres')}
                 className="group flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-300 hover:bg-blue-50/30 hover:shadow-md"
               >
@@ -657,6 +658,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
               <button
                 type="button"
                 disabled={!siapKeuangan}
+                data-tour="pm-open-material"
                 onClick={() => siapKeuangan && setFeatureView('material')}
                 className={`group flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition ${
                   siapKeuangan
@@ -700,6 +702,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
               <button
                 type="button"
                 disabled={!siapKeuangan}
+                data-tour="pm-open-checklist"
                 onClick={() => siapKeuangan && setFeatureView('termin')}
                 className={`group flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left shadow-sm transition ${
                   siapKeuangan
@@ -764,6 +767,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={progresTab === 'riwayat'}
+                  data-tour="pm-progress-history"
                   onClick={() => setProgresTab('riwayat')}
                   className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
                     progresTab === 'riwayat'
@@ -791,6 +795,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   type="button"
                   role="tab"
                   aria-selected={progresTab === 'form'}
+                  data-tour="pm-progress-new"
                   onClick={() => setProgresTab('form')}
                   className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold transition-colors sm:text-sm ${
                     progresTab === 'form'
@@ -960,7 +965,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
                   })()
                 )
               ) : (
-                <form onSubmit={handleSimpanProgres} noValidate className="space-y-5 text-sm">
+                <form data-tour="pm-progress-form" onSubmit={handleSimpanProgres} noValidate className="space-y-5 text-sm">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
                       <label className="mb-1.5 block font-semibold text-gray-700">
@@ -1059,7 +1064,16 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       )}
 
       {/* SUB-HALAMAN 2: REQUEST MATERIAL (TANPA HARGA SAMA SEKALI) */}
-      {featureView === 'material' && (
+      {featureView === 'material' && !siapKeuangan && (
+        <div className="flex min-h-[36vh] flex-col items-center justify-center px-4 py-10 text-center">
+          <Lock className="mb-3 h-14 w-14 text-slate-400" strokeWidth={1.75} />
+          <h3 className="text-base font-bold text-slate-900">Pengajuan Material Terkunci</h3>
+          <p className="mt-1.5 max-w-md text-xs text-slate-500">
+            Menunggu tim Keuangan melengkapi nilai kontrak, pagu RAB, dan jadwal termin proyek ini.
+          </p>
+        </div>
+      )}
+      {featureView === 'material' && siapKeuangan && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1160,7 +1174,16 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       )}
 
       {/* SUB-HALAMAN 3: AJUAN TERMIN & CHECKLIST */}
-      {featureView === 'termin' && checklist && (
+      {featureView === 'termin' && !siapKeuangan && (
+        <div className="flex min-h-[36vh] flex-col items-center justify-center px-4 py-10 text-center">
+          <Lock className="mb-3 h-14 w-14 text-slate-400" strokeWidth={1.75} />
+          <h3 className="text-base font-bold text-slate-900">Berkas Termin Terkunci</h3>
+          <p className="mt-1.5 max-w-md text-xs text-slate-500">
+            Menunggu tim Keuangan melengkapi nilai kontrak, pagu RAB, dan jadwal termin proyek ini.
+          </p>
+        </div>
+      )}
+      {featureView === 'termin' && siapKeuangan && checklist && (
         <div className="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 text-xs shadow-sm sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
             <div>

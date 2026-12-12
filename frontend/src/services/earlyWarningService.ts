@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import type { ApiResponse, EarlyWarningAnalysis, EarlyWarningPortfolio } from '../types/api';
 
 export const earlyWarningService = {
@@ -7,7 +7,11 @@ export const earlyWarningService = {
    */
   async getPortfolio(): Promise<EarlyWarningPortfolio> {
     const response = await api.get<ApiResponse<EarlyWarningPortfolio>>('/early-warning');
-    return response.data.data;
+    const data = response.data.data;
+    return {
+      ...data,
+      proyek: ensureArray(data?.proyek),
+    };
   },
 
   /**
@@ -17,6 +21,17 @@ export const earlyWarningService = {
     const response = await api.get<ApiResponse<EarlyWarningAnalysis>>(
       `/projects/${idProyek}/early-warning`
     );
-    return response.data.data;
+    const data = response.data.data;
+    return {
+      ...data,
+      kendala_aktif: ensureArray(data?.kendala_aktif),
+      faktor_penyebab: ensureArray(data?.faktor_penyebab),
+      kurva_s: {
+        ...data?.kurva_s,
+        realisasi: ensureArray(data?.kurva_s?.realisasi),
+        target: ensureArray(data?.kurva_s?.target),
+        target_proyek: ensureArray(data?.kurva_s?.target_proyek),
+      },
+    };
   },
 };

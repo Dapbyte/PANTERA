@@ -1,10 +1,10 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import type { ApiResponse, StoreVendorPayload, Vendor } from '../types/api';
 
 export const vendorService = {
   async list(): Promise<Vendor[]> {
     const response = await api.get<ApiResponse<Vendor[]>>('/vendors');
-    return response.data.data;
+    return ensureArray<Vendor>(response.data?.data);
   },
 
   async create(payload: StoreVendorPayload): Promise<Vendor> {

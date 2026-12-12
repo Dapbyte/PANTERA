@@ -74,6 +74,7 @@ export const DirekturProyekPage: React.FC = () => {
       idProyek: proj.id_proyek,
       namaProyek: proj.nama_proyek,
       currentPmId: proj.id_pembuat,
+      currentPmName: proj.pembuat?.nama ?? null,
     });
   };
 

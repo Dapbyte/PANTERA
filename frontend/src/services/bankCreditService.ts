@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import type {
   ApiResponse,
   BankCreditFilters,
@@ -16,7 +16,7 @@ export const bankCreditService = {
     const response = await api.get<ApiResponse<FasilitasKredit[]>>('/bank-credits', {
       params: filters,
     });
-    return response.data.data;
+    return ensureArray<FasilitasKredit>(response.data?.data);
   },
 
   /**

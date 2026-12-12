@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { materialService, type RequestMaterial } from '../../services';
-import { extractApiError } from '../../lib/api';
+import { ensureArray, extractApiError } from '../../lib/api';
 import { formatRupiah, formatSatuan, formatTanggal } from '../../lib/formatters';
 import { useUiFeedback } from '../../context/uiFeedbackStore';
 import { useRealtimeSync } from '../../context/realtimeSyncStore';
@@ -52,7 +52,12 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
       return;
     }
 
-    if (keputusan === 'Disetujui' && pengajuan?.melebihi_rab) {
+    const liveSisaPagu = Number(pengajuan?.sisa_pagu_rab ?? pengajuan?.proyek?.rab?.sisa_pagu ?? 0);
+    const liveTotalEstimasi = Number(pengajuan?.total_estimasi ?? 0);
+    const isOverRab =
+      Boolean(pengajuan?.melebihi_rab) || (liveTotalEstimasi > 0 && liveTotalEstimasi > liveSisaPagu);
+
+    if (keputusan === 'Disetujui' && isOverRab) {
       const ok = await confirm({
         title: 'Pengajuan Melebihi Sisa Pagu RAB',
         message:
@@ -109,7 +114,7 @@ export const DirekturDetailPage: React.FC<DirekturDetailPageProps> = ({
     );
   }
 
-  const items = pengajuan.item_material ?? [];
+  const items = ensureArray(pengajuan.item_material);
   const sisaPagu = Number(pengajuan.sisa_pagu_rab ?? pengajuan.proyek?.rab?.sisa_pagu ?? 0);
   const totalEstimasi = Number(pengajuan.total_estimasi ?? 0);
   const isCompleted = pengajuan.status_approval === 'Selesai';

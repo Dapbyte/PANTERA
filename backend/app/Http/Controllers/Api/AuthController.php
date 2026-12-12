@@ -95,14 +95,7 @@ class AuthController extends Controller
             'nomor_kontak' => ['nullable', 'string', 'max:20', 'regex:/^(?=(?:.*\d){8,20})[0-9+\-\s()]{8,20}$/'],
             'lokasi_tugas' => 'nullable|string|max:255',
             'divisi' => 'nullable|string|max:255',
-            'password' => 'nullable|string|min:6',
         ]);
-
-        if (! empty($validated['password'])) {
-            $validated['password_hash'] = Hash::make($validated['password']);
-            $validated['must_change_password'] = false;
-            unset($validated['password']);
-        }
 
         $user->update($validated);
 

@@ -94,11 +94,12 @@ export const SekretarisContactPage: React.FC = () => {
   const [bankNameErr, setBankNameErr] = useState<string | null>(null);
   const [savingBank, setSavingBank] = useState(false);
 
-  const effectiveProjectId = idProyek || (projects[0] ? String(projects[0].id_proyek) : '');
+  const readyProjects = projects.filter((p) => p.siap_keuangan !== false);
+  const effectiveProjectId = idProyek || (readyProjects[0] ? String(readyProjects[0].id_proyek) : '');
 
   const openNewModal = (bankPreset?: string) => {
     setEditingItem(null);
-    setIdProyek(projects[0] ? String(projects[0].id_proyek) : '');
+    setIdProyek(readyProjects[0] ? String(readyProjects[0].id_proyek) : '');
     setNamaBank(bankPreset || mitraBanks[0]?.nama_bank || 'Bank BNI');
     setNomorFasilitas('');
     setPlafonKredit(250000000);
@@ -150,7 +151,7 @@ export const SekretarisContactPage: React.FC = () => {
           nama_bank: namaBank.trim(),
           nomor_fasilitas: nomorFasilitas.trim() || null,
           plafon_kredit: plafonKredit,
-          suku_bunga: sukuBunga || null,
+          suku_bunga: Number.isFinite(sukuBunga) ? sukuBunga : null,
           tenor_bulan: tenorBulan,
           tanggal_jatuh_tempo_baru: tanggalJatuhTempo || null,
           status_koordinasi: statusKoordinasi,
@@ -163,7 +164,7 @@ export const SekretarisContactPage: React.FC = () => {
           nama_bank: namaBank.trim(),
           nomor_fasilitas: nomorFasilitas.trim() || undefined,
           plafon_kredit: plafonKredit,
-          suku_bunga: sukuBunga || undefined,
+          suku_bunga: Number.isFinite(sukuBunga) ? sukuBunga : undefined,
           tenor_bulan: tenorBulan,
           tanggal_jatuh_tempo_baru: tanggalJatuhTempo || undefined,
           status_koordinasi: statusKoordinasi,
@@ -628,7 +629,7 @@ export const SekretarisContactPage: React.FC = () => {
                         setFieldErrors((p) => ({ ...p, proyek: undefined }));
                       }}
                       buttonClassName="min-h-[46px] !bg-white !text-sm border-slate-300"
-                      options={projects.map((p) => ({
+                      options={readyProjects.map((p) => ({
                         value: String(p.id_proyek),
                         label: `${p.kode_proyek} — ${p.nama_proyek}`,
                       }))}
@@ -652,10 +653,11 @@ export const SekretarisContactPage: React.FC = () => {
                           setFieldErrors((p) => ({ ...p, namaBank: undefined }));
                         }}
                         buttonClassName="min-h-[46px] !bg-white !text-sm border-slate-300"
-                        options={mitraBanks.map((b) => ({
-                          value: b.nama_bank,
-                          label: b.nama_bank,
-                        }))}
+                        options={(() => {
+                          const names = new Set<string>(mitraBanks.map((b) => b.nama_bank));
+                          if (namaBank.trim()) names.add(namaBank.trim());
+                          return Array.from(names).map((name) => ({ value: name, label: name }));
+                        })()}
                       />
                     ) : (
                       <input

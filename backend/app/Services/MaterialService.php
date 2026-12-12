@@ -191,17 +191,20 @@ class MaterialService
      */
     public function revise(RequestMaterial $request, User $pengaju, array $data): RequestMaterial
     {
-        if ($request->status_approval !== RequestMaterial::STATUS_PERLU_REVISI) {
-            throw ValidationException::withMessages([
-                'status_approval' => 'Hanya pengajuan berstatus Perlu Revisi yang dapat diperbaiki dan diajukan ulang.',
-            ]);
-        }
-
         return DB::transaction(function () use ($request, $pengaju, $data) {
-            $request->itemMaterial()->delete();
+            /** @var RequestMaterial $locked */
+            $locked = RequestMaterial::whereKey($request->id_request)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status_approval !== RequestMaterial::STATUS_PERLU_REVISI) {
+                throw ValidationException::withMessages([
+                    'status_approval' => 'Hanya pengajuan berstatus Perlu Revisi yang dapat diperbaiki dan diajukan ulang.',
+                ]);
+            }
+
+            $locked->itemMaterial()->delete();
 
             foreach ($data['items'] as $item) {
-                $request->itemMaterial()->create([
+                $locked->itemMaterial()->create([
                     'nama_material' => $item['nama_material'],
                     'volume' => $item['volume'],
                     'satuan' => $item['satuan'],
@@ -212,11 +215,11 @@ class MaterialService
                 ]);
             }
 
-            $request->update([
+            $locked->update([
                 'sifat_pengajuan' => $data['sifat_pengajuan'],
-                'tanggal_butuh' => $data['tanggal_butuh'] ?? $request->tanggal_butuh,
-                'catatan_lapangan' => $data['catatan_lapangan'] ?? $request->catatan_lapangan,
-                'id_arsip_ref' => $data['id_arsip_ref'] ?? $request->id_arsip_ref,
+                'tanggal_butuh' => $data['tanggal_butuh'] ?? $locked->tanggal_butuh,
+                'catatan_lapangan' => $data['catatan_lapangan'] ?? $locked->catatan_lapangan,
+                'id_arsip_ref' => $data['id_arsip_ref'] ?? $locked->id_arsip_ref,
                 'tanggal_pengajuan' => now()->toDateString(),
                 'total_estimasi' => null,
                 'status_approval' => RequestMaterial::STATUS_DIAJUKAN,
@@ -229,9 +232,9 @@ class MaterialService
                 'skema_pembayaran' => null,
             ]);
 
-            $this->catatRiwayat($request, $pengaju, 'Diajukan Ulang', $data['catatan_lapangan'] ?? null);
+            $this->catatRiwayat($locked, $pengaju, 'Diajukan Ulang', $data['catatan_lapangan'] ?? null);
 
-            return $this->findDetail((int) $request->id_request) ?? $request->refresh();
+            return $this->findDetail((int) $locked->id_request) ?? $locked->refresh();
         });
     }
 
@@ -243,25 +246,28 @@ class MaterialService
      */
     public function validateFinance(RequestMaterial $request, User $validator, array $data): RequestMaterial
     {
-        if (! $request->proyek?->isFinanciallyReady()) {
-            throw ValidationException::withMessages([
-                'id_proyek' => 'Data keuangan proyek belum dilengkapi oleh Keuangan.',
-            ]);
-        }
-
-        if ($request->status_approval !== RequestMaterial::STATUS_DIAJUKAN) {
-            throw ValidationException::withMessages([
-                'status_approval' => 'Pengajuan tidak berada pada tahap review Keuangan (status Diajukan).',
-            ]);
-        }
-
         return DB::transaction(function () use ($request, $validator, $data) {
+            /** @var RequestMaterial $locked */
+            $locked = RequestMaterial::with('proyek')->whereKey($request->id_request)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->proyek?->isFinanciallyReady()) {
+                throw ValidationException::withMessages([
+                    'id_proyek' => 'Data keuangan proyek belum dilengkapi oleh Keuangan.',
+                ]);
+            }
+
+            if ($locked->status_approval !== RequestMaterial::STATUS_DIAJUKAN) {
+                throw ValidationException::withMessages([
+                    'status_approval' => 'Pengajuan tidak berada pada tahap review Keuangan (status Diajukan).',
+                ]);
+            }
+
             $keputusan = (string) $data['keputusan'];
 
             if ($keputusan === 'Revisi') {
                 $alasan = trim((string) ($data['alasan_penolakan'] ?? ''));
 
-                $request->update([
+                $locked->update([
                     'id_validator' => $validator->id_pengguna,
                     'status_approval' => RequestMaterial::STATUS_PERLU_REVISI,
                     'alasan_penolakan' => $alasan,
@@ -271,14 +277,14 @@ class MaterialService
                     'melebihi_rab' => false,
                 ]);
 
-                $this->catatRiwayat($request, $validator, 'Ditolak Keuangan', $alasan);
+                $this->catatRiwayat($locked, $validator, 'Ditolak Keuangan', $alasan);
 
-                return $this->findDetail((int) $request->id_request) ?? $request->refresh();
+                return $this->findDetail((int) $locked->id_request) ?? $locked->refresh();
             }
 
             // Keuangan menyetujui dan menginput vendor + harga satuan per item
             $submittedItems = collect($data['items'] ?? [])->keyBy(fn ($it) => (int) $it['id_item']);
-            $existingItems = $request->itemMaterial()->get();
+            $existingItems = $locked->itemMaterial()->get();
 
             if ($existingItems->isEmpty()) {
                 throw ValidationException::withMessages([
@@ -319,14 +325,14 @@ class MaterialService
 
             $total = round($total, 2);
             /** @var Rab|null $rab */
-            $rab = Rab::where('id_proyek', $request->id_proyek)->first();
+            $rab = Rab::where('id_proyek', $locked->id_proyek)->first();
             $melebihiRab = $rab ? ! $rab->cekKetersediaanPagu($total) : false;
             $skema = (string) ($data['skema_pembayaran'] ?? 'Kas');
             $catatan = isset($data['catatan_keuangan']) && trim((string) $data['catatan_keuangan']) !== ''
                 ? trim((string) $data['catatan_keuangan'])
                 : null;
 
-            $request->update([
+            $locked->update([
                 'id_validator' => $validator->id_pengguna,
                 'status_approval' => RequestMaterial::STATUS_MENUNGGU_DIREKTUR,
                 'total_estimasi' => $total,
@@ -337,13 +343,13 @@ class MaterialService
             ]);
 
             $this->catatRiwayat(
-                $request,
+                $locked,
                 $validator,
                 $melebihiRab ? 'Diteruskan Keuangan (Melebihi Pagu RAB)' : 'Diteruskan Keuangan ke Direktur',
                 $catatan
             );
 
-            return $this->findDetail((int) $request->id_request) ?? $request->refresh();
+            return $this->findDetail((int) $locked->id_request) ?? $locked->refresh();
         });
     }
 
@@ -355,36 +361,37 @@ class MaterialService
      */
     public function approve(RequestMaterial $request, User $direktur, array $data): RequestMaterial
     {
-        if ($request->status_approval !== RequestMaterial::STATUS_MENUNGGU_DIREKTUR) {
-            throw ValidationException::withMessages([
-                'status_approval' => 'Pengajuan belum melewati review harga oleh Keuangan (status Menunggu Direktur).',
-            ]);
-        }
-
         $keputusan = (string) $data['keputusan'];
 
-        if ($keputusan === 'Revisi') {
-            $alasan = trim((string) ($data['alasan_penolakan'] ?? ''));
+        return DB::transaction(function () use ($request, $direktur, $data, $keputusan) {
+            /** @var RequestMaterial $locked */
+            $locked = RequestMaterial::whereKey($request->id_request)->lockForUpdate()->firstOrFail();
 
-            return DB::transaction(function () use ($request, $direktur, $alasan) {
-                $request->update([
+            if ($locked->status_approval !== RequestMaterial::STATUS_MENUNGGU_DIREKTUR) {
+                throw ValidationException::withMessages([
+                    'status_approval' => 'Pengajuan belum melewati review harga oleh Keuangan (status Menunggu Direktur).',
+                ]);
+            }
+
+            if ($keputusan === 'Revisi') {
+                $alasan = trim((string) ($data['alasan_penolakan'] ?? ''));
+
+                $locked->update([
                     'id_direktur' => $direktur->id_pengguna,
                     'status_approval' => RequestMaterial::STATUS_PERLU_REVISI,
                     'alasan_penolakan' => $alasan,
                     'catatan_direktur' => $alasan,
                 ]);
 
-                $this->catatRiwayat($request, $direktur, 'Ditolak Direktur', $alasan);
+                $this->catatRiwayat($locked, $direktur, 'Ditolak Direktur', $alasan);
 
-                return $this->findDetail((int) $request->id_request) ?? $request->refresh();
-            });
-        }
+                return $this->findDetail((int) $locked->id_request) ?? $locked->refresh();
+            }
 
-        return DB::transaction(function () use ($request, $direktur, $data) {
-            $total = round((float) ($request->total_estimasi ?? 0), 2);
+            $total = round((float) ($locked->total_estimasi ?? 0), 2);
 
             /** @var Rab|null $rab */
-            $rab = Rab::where('id_proyek', $request->id_proyek)
+            $rab = Rab::where('id_proyek', $locked->id_proyek)
                 ->lockForUpdate()
                 ->first();
 
@@ -394,24 +401,24 @@ class MaterialService
                 $rab->updateRealisasi($total);
             }
 
-            $arsipRef = $data['id_arsip_ref'] ?? $request->id_arsip_ref;
+            $arsipRef = $data['id_arsip_ref'] ?? $locked->id_arsip_ref;
             $catatan = isset($data['catatan_direktur']) && trim((string) $data['catatan_direktur']) !== ''
                 ? trim((string) $data['catatan_direktur'])
                 : null;
 
-            $request->update([
+            $locked->update([
                 'id_direktur' => $direktur->id_pengguna,
                 'status_approval' => RequestMaterial::STATUS_SELESAI,
                 'catatan_direktur' => $catatan,
                 'alasan_penolakan' => null,
-                'melebihi_rab' => (bool) ($request->melebihi_rab || $melebihiSaatApprove),
+                'melebihi_rab' => (bool) ($locked->melebihi_rab || $melebihiSaatApprove),
                 'id_arsip_ref' => $arsipRef,
             ]);
 
             TransaksiPembelian::create([
                 'no_po' => $this->generateNoPo(),
-                'id_request' => $request->id_request,
-                'id_proyek' => $request->id_proyek,
+                'id_request' => $locked->id_request,
+                'id_proyek' => $locked->id_proyek,
                 'id_direktur' => $direktur->id_pengguna,
                 'id_arsip_ref' => $arsipRef,
                 'tanggal_po' => now()->toDateString(),
@@ -420,9 +427,9 @@ class MaterialService
                 'catatan' => $catatan,
             ]);
 
-            $this->catatRiwayat($request, $direktur, 'Disetujui Direktur (PO Terbit)', $catatan);
+            $this->catatRiwayat($locked, $direktur, 'Disetujui Direktur (PO Terbit)', $catatan);
 
-            return $this->findDetail((int) $request->id_request) ?? $request->refresh();
+            return $this->findDetail((int) $locked->id_request) ?? $locked->refresh();
         });
     }
 

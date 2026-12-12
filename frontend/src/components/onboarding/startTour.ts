@@ -1,54 +1,20 @@
+import type { User, UserRole } from '../../types/api';
 
-import { driver } from 'driver.js';
-import 'driver.js/dist/driver.css';
-import type { User } from '../../types/api';
-import { getTourSteps } from './tourSteps';
-
-const TOUR_VERSION = 2;
-
-const storageKey = (user: User) =>
-  `pantera_tour_${TOUR_VERSION}_${user.id_pengguna}_${user.peran}`;
+const prefixes: Record<UserRole, string> = {
+  Administrator: 'administrator', Direktur: 'direktur', Keuangan: 'keuangan', ProjectManager: 'pm',
+};
+const key = (user: User) => `pantera_tour_2_${user.id_pengguna}_${user.peran}`;
+export const onboardingPath = (role: UserRole) => `/${prefixes[role]}/onboarding`;
+export const isOnboardingPath = (role: UserRole, path: string) => path.replace(/\/+$/, '') === onboardingPath(role);
 
 export function shouldShowTour(user: User): boolean {
-  try {
-    return localStorage.getItem(storageKey(user)) !== '1';
-  } catch {
-    return true;
-  }
+  try { return localStorage.getItem(key(user)) !== '1'; } catch { return false; }
 }
-
 export function startTour(user: User): void {
-  const tour = driver({
-    steps: getTourSteps(user.peran),
-    popoverClass: 'pantera-tour',
-    showProgress: true,
-    progressText: 'Langkah {{current}} dari {{total}}',
-    nextBtnText: 'Selanjutnya',
-    prevBtnText: 'Kembali',
-    doneBtnText: 'Selesai',
-    closeBtnLabel: 'Tutup panduan',
-    showButtons: ['previous', 'next', 'close'],
-    overlayColor: '#0f172a',
-    overlayOpacity: 0.55,
-    stagePadding: 10,
-    stageRadius: 14,
-    smoothScroll: true,
-    onPopoverRender: (popover) => {
-      const skip = document.createElement('button');
-      skip.type = 'button';
-      skip.textContent = 'Lewati Tutorial';
-      skip.className = 'pantera-tour-skip';
-      skip.addEventListener('click', () => tour.destroy());
-      popover.footerButtons.prepend(skip);
-    },
-    onDestroyed: () => {
-      try {
-        localStorage.setItem(storageKey(user), '1');
-      } catch {
-        // Penyimpanan browser mungkin tidak tersedia.
-      }
-    },
-  });
-
-  tour.drive();
+  if (user.must_change_password || isOnboardingPath(user.peran, window.location.pathname)) return;
+  window.location.assign(onboardingPath(user.peran));
+}
+export function finishTour(user: User): void {
+  try { localStorage.setItem(key(user), '1'); } catch { /* Storage may be unavailable. */ }
+  window.location.replace(`/${prefixes[user.peran]}/${user.peran === 'Administrator' ? 'users' : 'beranda'}`);
 }

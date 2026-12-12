@@ -200,7 +200,8 @@ describe('AdminKendalaPage', () => {
           estimasi_hari_tertunda: 4,
           penanggung_jawab: 'Odd Dellarobia',
           fotos: [],
-        })
+        }),
+        expect.any(Function)
       );
     });
   });

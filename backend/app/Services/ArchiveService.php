@@ -25,19 +25,16 @@ class ArchiveService
         $cleanDate = str_replace('-', '', substr($tanggal, 0, 10));
         $prefix = "ARS-{$prefixType}-{$cleanDate}";
 
-        $lastRecord = ArsipDokumen::where('kode_arsip', 'like', "{$prefix}-%")
-            ->orderBy('id_arsip', 'desc')
-            ->first();
-
-        if (! $lastRecord) {
-            return "{$prefix}-001";
+        $maxSeq = 0;
+        $codes = ArsipDokumen::where('kode_arsip', 'like', "{$prefix}-%")->pluck('kode_arsip');
+        $pattern = '/^'.preg_quote($prefix, '/').'-(\d+)$/';
+        foreach ($codes as $code) {
+            if (preg_match($pattern, (string) $code, $matches) === 1) {
+                $maxSeq = max($maxSeq, (int) $matches[1]);
+            }
         }
 
-        $parts = explode('-', $lastRecord->kode_arsip);
-        $lastSeq = (int) end($parts);
-        $nextSeq = $lastSeq + 1;
-
-        return sprintf('%s-%03d', $prefix, $nextSeq);
+        return sprintf('%s-%03d', $prefix, $maxSeq + 1);
     }
 
     /**
@@ -89,6 +86,7 @@ class ArchiveService
 
             if (! empty($data['id_request'])) {
                 RequestMaterial::where('id_request', $data['id_request'])
+                    ->where('id_proyek', $data['id_proyek'])
                     ->update(['id_arsip_ref' => $arsip->id_arsip]);
             }
 
@@ -294,6 +292,12 @@ class ArchiveService
             ]));
 
             if (! empty($metaFields)) {
+                $tipeTarget = (string) ($metaFields['tipe_penyimpanan'] ?? $arsip->tipe_penyimpanan);
+                if (in_array($tipeTarget, ['Digital', 'Hibrida'], true) && empty($arsip->path_digital)) {
+                    throw ValidationException::withMessages([
+                        'tipe_penyimpanan' => 'Arsip tanpa berkas digital tidak dapat diubah ke tipe Digital atau Hibrida.',
+                    ]);
+                }
                 $arsip->update($metaFields);
             }
 
@@ -328,6 +332,8 @@ class ArchiveService
                         ]
                     );
                 }
+            } elseif ($tipeBaru === 'Digital') {
+                $arsip->lokasiArsipFisik()->delete();
             }
 
             $arsip = $arsip->fresh([

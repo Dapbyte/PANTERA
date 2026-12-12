@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import type {
   ApiResponse,
   PmCandidate,
@@ -16,7 +16,7 @@ export const projectService = {
     const response = await api.get<ApiResponse<ProjectListItem[]>>('/projects', {
       params: filters,
     });
-    return response.data.data;
+    return ensureArray<ProjectListItem>(response.data?.data);
   },
 
   async getProjectDetail(idProyek: number): Promise<ProjectDetailResponse> {
@@ -46,7 +46,7 @@ export const projectService = {
 
   async getPmCandidates(): Promise<PmCandidate[]> {
     const response = await api.get<ApiResponse<PmCandidate[]>>('/projects/pm-candidates');
-    return response.data.data;
+    return ensureArray<PmCandidate>(response.data?.data);
   },
 
   async assignPm(idProyek: number, idPm: number): Promise<Proyek> {

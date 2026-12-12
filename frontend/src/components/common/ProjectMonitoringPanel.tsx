@@ -63,7 +63,7 @@ export const ProjectMonitoringPanel: React.FC<ProjectMonitoringPanelProps> = ({ 
   );
 
   return (
-    <div className="space-y-6 text-sm">
+    <div data-tour="project-monitoring-panel" className="space-y-6 text-sm">
       {/* 1. Strip Ringkasan Terpadu (1 container dengan pemisah tipis, bukan 4 card terpisah) */}
       <div className="grid grid-cols-2 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
         <div className="p-4 sm:px-5">

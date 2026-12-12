@@ -57,16 +57,25 @@ class MitraBankController extends Controller
         }
 
         $validated = $request->validate([
-            'nama_bank' => ['required', 'string', 'max:120', "unique:mitra_bank,nama_bank,{$id_bank},id_bank"],
+            'nama_bank' => ['sometimes', 'required', 'string', 'max:120', "unique:mitra_bank,nama_bank,{$id_bank},id_bank"],
             'kontak' => ['nullable', 'string', 'max:255'],
             'catatan' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $bank->update([
-            'nama_bank' => trim((string) $validated['nama_bank']),
-            'kontak' => isset($validated['kontak']) ? trim((string) $validated['kontak']) : null,
-            'catatan' => isset($validated['catatan']) ? trim((string) $validated['catatan']) : null,
-        ]);
+        $updates = [];
+        if (array_key_exists('nama_bank', $validated)) {
+            $updates['nama_bank'] = trim((string) $validated['nama_bank']);
+        }
+        if (array_key_exists('kontak', $validated)) {
+            $updates['kontak'] = $validated['kontak'] !== null ? trim((string) $validated['kontak']) : null;
+        }
+        if (array_key_exists('catatan', $validated)) {
+            $updates['catatan'] = $validated['catatan'] !== null ? trim((string) $validated['catatan']) : null;
+        }
+
+        if ($updates !== []) {
+            $bank->update($updates);
+        }
 
         return $this->successResponse($bank->fresh(), 'Data mitra bank berhasil diperbarui.');
     }

@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { DESKTOP_BUTTON_SPRING, DESKTOP_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  authService,
   userService,
   type CreateUserResponseData,
   type User,
@@ -255,6 +256,9 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
           lokasi_tugas: values.lokasi_tugas?.trim() || null,
           nomor_kontak: values.nomor_kontak?.trim() || null,
         });
+        if (editingUser.id_pengguna === currentUserId) {
+          await authService.getMe();
+        }
         setIsModalOpen(false);
         showToast({ type: 'success', message: `Data pengguna ${values.nama.trim()} berhasil diperbarui.` });
       } else {

@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ApiResponse,
@@ -13,7 +13,7 @@ export const progressService = {
    */
   async list(idProyek: number): Promise<ProgresFisik[]> {
     const response = await api.get<ApiResponse<ProgresFisik[]>>(`/projects/${idProyek}/progress`);
-    return response.data.data;
+    return ensureArray<ProgresFisik>(response.data?.data);
   },
 
   /**

@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import type {
   ApiResponse,
   CreateUserPayload,
@@ -10,7 +10,10 @@ import type {
 export const userService = {
   async getUsers(): Promise<User[]> {
     const response = await api.get<ApiResponse<User[]>>('/users');
-    return response.data.data;
+    return ensureArray<User>(response.data?.data).map((u) => ({
+      ...u,
+      proyek_dibuat: ensureArray(u.proyek_dibuat),
+    }));
   },
 
   async createUser(payload: CreateUserPayload): Promise<CreateUserResponseData> {

@@ -108,13 +108,24 @@ class ArchiveController extends Controller
 
         $data = $arsip->toArray();
         if ($user->isProjectManager() && is_array($data['request_material'] ?? null)) {
-            unset(
-                $data['request_material']['harga_satuan'],
-                $data['request_material']['total_harga'],
-                $data['request_material']['sumber_dana'],
-                $data['request_material']['nominal'],
-                $data['request_material']['total_nominal']
-            );
+            $data['request_material'] = array_map(function (mixed $rm): mixed {
+                if (! is_array($rm)) {
+                    return $rm;
+                }
+                unset(
+                    $rm['total_estimasi'],
+                    $rm['melebihi_rab'],
+                    $rm['skema_pembayaran'],
+                    $rm['catatan_keuangan'],
+                    $rm['harga_satuan'],
+                    $rm['total_harga'],
+                    $rm['sumber_dana'],
+                    $rm['nominal'],
+                    $rm['total_nominal']
+                );
+
+                return $rm;
+            }, $data['request_material']);
         }
         $data['preview_url'] = $previewUrl;
         $data['file_api_url'] = $arsip->path_digital ? "/api/archive/{$id_arsip}/file" : null;

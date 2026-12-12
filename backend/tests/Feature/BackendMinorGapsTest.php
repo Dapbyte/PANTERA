@@ -63,6 +63,13 @@ test('G3: verifikasi pengawas progres fisik dapat diubah melalui PATCH /progress
         'tanggal_lapor' => '2026-03-20',
     ])->assertStatus(201)->json('data.progres.id_progres');
 
+    // ProjectManager tidak boleh memverifikasi laporannya sendiri
+    $this->patchJson("/api/progress/{$idProgres}/verifikasi", [
+        'verifikasi_pengawas' => true,
+    ])->assertStatus(403);
+
+    Sanctum::actingAs(ProyekUji::user('Direktur'));
+
     $this->patchJson("/api/progress/{$idProgres}/verifikasi", [
         'verifikasi_pengawas' => true,
     ])->assertStatus(200)

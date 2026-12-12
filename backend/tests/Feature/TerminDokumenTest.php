@@ -136,6 +136,17 @@ test('UC-10: validasi jenis dokumen, tipe file, dan file wajib', function () {
 test('UC-10 A1: peringatan kritis muncul menjelang tenggat bila berkas belum lengkap', function () {
     Carbon::setTestNow('2026-03-26');    // 5 hari sebelum tenggat 2026-03-31
 
+    // ProjectManager tetap mendapat peringatan tenggat, tetapi tanpa angka nominal kerugian
+    $this->getJson("/api/termin/{$this->termin->id_termin}/checklist")
+        ->assertStatus(200)
+        ->assertJsonPath('data.peringatan.level', 'Waspada')
+        ->assertJsonPath('data.peringatan.hari_ke_tenggat', 5)
+        ->assertJsonMissingPath('data.peringatan.kerugian_per_hari')
+        ->assertJsonMissingPath('data.termin.nilai_tagihan')
+        ->assertJsonPath('data.peringatan.pesan', 'Tenggat 5 hari lagi, berkas belum lengkap.');
+
+    // Keuangan melihat nominal kerugian per hari dan estimasi kerugian penuh
+    Sanctum::actingAs(ProyekUji::user('Keuangan'));
     $this->getJson("/api/termin/{$this->termin->id_termin}/checklist")
         ->assertStatus(200)
         ->assertJsonPath('data.peringatan.level', 'Waspada')

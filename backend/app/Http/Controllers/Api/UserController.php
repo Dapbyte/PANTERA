@@ -34,6 +34,10 @@ class UserController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        if ($request->has('email') && is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
+
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:255', 'regex:/\S/'],
             'email' => 'required|email|unique:pengguna,email',
@@ -87,6 +91,10 @@ class UserController extends Controller
             return $this->errorResponse('Pengguna tidak ditemukan.', 404);
         }
 
+        if ($request->has('email') && is_string($request->input('email'))) {
+            $request->merge(['email' => strtolower(trim($request->input('email')))]);
+        }
+
         $validated = $request->validate([
             'nama' => ['sometimes', 'required', 'string', 'max:255', 'regex:/\S/'],
             'email' => "sometimes|required|email|unique:pengguna,email,{$id_pengguna},id_pengguna",
@@ -117,7 +125,7 @@ class UserController extends Controller
             return $this->errorResponse('Anda tidak dapat mengubah peran akun Administrator yang sedang aktif.', 422);
         }
 
-        $willDemoteOrDisableAdmin = $user->isAdministrator() && (
+        $willDemoteOrDisableAdmin = $user->isAdministrator() && $user->status_aktif && (
             (array_key_exists('status_aktif', $validated) && ! $validated['status_aktif'])
             || (isset($validated['peran']) && $validated['peran'] !== 'Administrator')
         );
@@ -148,23 +156,25 @@ class UserController extends Controller
             }
         }
 
-        if (! empty($validated['password'])) {
+        $passwordChanged = ! empty($validated['password']);
+        if ($passwordChanged) {
             $validated['password_hash'] = Hash::make($validated['password']);
             $validated['must_change_password'] = true;
         }
         unset($validated['password']);
 
-        $roleOrStatusChanged = (isset($validated['peran']) && $validated['peran'] !== $user->peran)
+        $shouldRevokeTokens = $passwordChanged
+            || (isset($validated['peran']) && $validated['peran'] !== $user->peran)
             || (array_key_exists('status_aktif', $validated) && ! $validated['status_aktif']);
 
-        DB::transaction(function () use ($user, $validated, $roleOrStatusChanged) {
+        DB::transaction(function () use ($user, $validated, $shouldRevokeTokens) {
             $user->update($validated);
 
             if ($user->peran !== 'ProjectManager') {
                 $user->proyekAkses()->detach();
             }
 
-            if ($roleOrStatusChanged) {
+            if ($shouldRevokeTokens) {
                 $user->tokens()->delete();
             }
         });

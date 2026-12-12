@@ -72,7 +72,7 @@ export const AppLayout = ({
   const setSidebarCollapsedState = (open: boolean) => {
     setSidebarOpen(open);
     try {
-      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, open ? '0' : '1');
+      if (!/\/onboarding\/?$/.test(window.location.pathname)) window.localStorage.setItem(SIDEBAR_STORAGE_KEY, open ? '0' : '1');
     } catch {
       // Abaikan jika storage tidak tersedia
     }
@@ -154,6 +154,15 @@ export const AppLayout = ({
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[#245EDF] shadow ring-2 ring-white/30">
               {initials}
             </div>
+            <button
+              type="button"
+              onClick={() => startTour(user)}
+              title="Panduan Penggunaan"
+              aria-label="Panduan Penggunaan"
+              className="rounded-lg p-1.5 text-white/85 hover:bg-white/20 hover:text-white"
+            >
+              <BookOpen className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={() => void handleRequestLogout()}
@@ -247,6 +256,7 @@ export const AppLayout = ({
               return (
                 <motion.button
                   key={item.tab}
+                  data-tour-nav={item.tab}
                   type="button"
                   whileHover={{ x: sidebarOpen ? 6 : 0 }}
                   whileTap={{ scale: 0.97 }}
@@ -309,10 +319,7 @@ export const AppLayout = ({
           whileHover={{ x: sidebarOpen ? 6 : 0 }}
           whileTap={{ scale: 0.96 }}
           transition={DESKTOP_BUTTON_SPRING}
-          onClick={() => {
-            onSelectTab(role === 'Administrator' ? 'users' : 'beranda');
-            window.setTimeout(() => startTour(user), 250);
-          }}
+          onClick={() => startTour(user)}
           title={sidebarOpen ? undefined : 'Panduan Penggunaan'}
           aria-label="Panduan Penggunaan"
           className={`mb-2 flex w-full items-center rounded-xl py-2.5 text-xs font-medium text-white/85 transition-colors hover:bg-white/15 hover:text-white ${
@@ -380,6 +387,7 @@ export const AppLayout = ({
                 return (
                   <button
                     key={item.tab}
+                    data-tour-nav={item.tab}
                     type="button"
                     onClick={() => onSelectTab(item.tab)}
                     aria-current={active ? 'page' : undefined}

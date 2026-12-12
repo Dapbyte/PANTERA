@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { api, ensureArray } from '../lib/api';
 import { buildUploadProgress, type UploadProgressState } from '../components/ui/UploadProgress';
 import type {
   ApiResponse,
@@ -15,7 +15,7 @@ export const terminService = {
    */
   async listByProject(idProyek: number): Promise<TerminListItem[]> {
     const response = await api.get<ApiResponse<TerminListItem[]>>(`/projects/${idProyek}/termin`);
-    return response.data.data;
+    return ensureArray<TerminListItem>(response.data?.data);
   },
 
   /**
@@ -25,7 +25,11 @@ export const terminService = {
     const response = await api.get<ApiResponse<TerminChecklistResponse>>(
       `/termin/${idTermin}/checklist`
     );
-    return response.data.data;
+    const data = response.data.data;
+    return {
+      ...data,
+      dokumen_wajib: ensureArray(data?.dokumen_wajib),
+    };
   },
 
   /**
