@@ -19,32 +19,39 @@ class TerminService
         protected EarlyWarningService $earlyWarningService
     ) {}
 
-    public function listForProject(Proyek $proyek): array
+    public function listForProject(Proyek $proyek, bool $hideFinancials = false): array
     {
         return Termin::where('id_proyek', $proyek->id_proyek)
             ->with('dokumenTermin')
             ->orderBy('nomor_termin')
             ->get()
-            ->map(fn (Termin $t) => [
-                'id_termin' => $t->id_termin,
-                'nomor_termin' => $t->nomor_termin,
-                'target_persentase' => (float) $t->target_persentase,
-                'nilai_tagihan' => (float) $t->nilai_tagihan,
-                'tenggat_waktu' => Tanggal::format($t->tenggat_waktu),
-                'status_penagihan' => $t->status_penagihan,
-                'estimasi_kerugian' => (float) $t->estimasi_kerugian,
-                'tanggal_pengajuan' => Tanggal::format($t->tanggal_pengajuan),
-                'nomor_surat_serah' => $t->nomor_surat_serah,
-                'nomor_sp2d' => $t->nomor_sp2d,
-                'tanggal_cair' => Tanggal::format($t->tanggal_cair),
-                'catatan_koreksi_dinas' => $t->catatan_koreksi_dinas,
-                'checklist' => $this->ringkasanChecklist($t),
-            ])
+            ->map(function (Termin $t) use ($hideFinancials): array {
+                $row = [
+                    'id_termin' => $t->id_termin,
+                    'nomor_termin' => $t->nomor_termin,
+                    'target_persentase' => (float) $t->target_persentase,
+                    'tenggat_waktu' => Tanggal::format($t->tenggat_waktu),
+                    'status_penagihan' => $t->status_penagihan,
+                    'tanggal_pengajuan' => Tanggal::format($t->tanggal_pengajuan),
+                    'nomor_surat_serah' => $t->nomor_surat_serah,
+                    'nomor_sp2d' => $t->nomor_sp2d,
+                    'tanggal_cair' => Tanggal::format($t->tanggal_cair),
+                    'catatan_koreksi_dinas' => $t->catatan_koreksi_dinas,
+                    'checklist' => $this->ringkasanChecklist($t),
+                ];
+
+                if (! $hideFinancials) {
+                    $row['nilai_tagihan'] = (float) $t->nilai_tagihan;
+                    $row['estimasi_kerugian'] = (float) $t->estimasi_kerugian;
+                }
+
+                return $row;
+            })
             ->values()
             ->all();
     }
 
-    public function checklist(Termin $termin): array
+    public function checklist(Termin $termin, bool $hideFinancials = false): array
     {
         $termin->load('dokumenTermin');
         $wajib = config('pantera.dokumen_termin_wajib');
@@ -67,21 +74,30 @@ class TerminService
             ];
         }
 
+        $terminPayload = [
+            'id_termin' => $termin->id_termin,
+            'id_proyek' => $termin->id_proyek,
+            'nomor_termin' => $termin->nomor_termin,
+            'target_persentase' => (float) $termin->target_persentase,
+            'tenggat_waktu' => Tanggal::format($termin->tenggat_waktu),
+            'status_penagihan' => $termin->status_penagihan,
+            'catatan_koreksi_dinas' => $termin->catatan_koreksi_dinas,
+        ];
+        if (! $hideFinancials) {
+            $terminPayload['nilai_tagihan'] = (float) $termin->nilai_tagihan;
+            $terminPayload['estimasi_kerugian'] = (float) $termin->estimasi_kerugian;
+        }
+
+        $peringatan = $this->peringatanBerkas($termin);
+        if ($hideFinancials && is_array($peringatan)) {
+            unset($peringatan['kerugian_per_hari'], $peringatan['estimasi_kerugian']);
+        }
+
         return [
-            'termin' => [
-                'id_termin' => $termin->id_termin,
-                'id_proyek' => $termin->id_proyek,
-                'nomor_termin' => $termin->nomor_termin,
-                'target_persentase' => (float) $termin->target_persentase,
-                'nilai_tagihan' => (float) $termin->nilai_tagihan,
-                'tenggat_waktu' => Tanggal::format($termin->tenggat_waktu),
-                'status_penagihan' => $termin->status_penagihan,
-                'estimasi_kerugian' => (float) $termin->estimasi_kerugian,
-                'catatan_koreksi_dinas' => $termin->catatan_koreksi_dinas,
-            ],
+            'termin' => $terminPayload,
             'dokumen_wajib' => $items,
             'ringkasan' => $this->ringkasanChecklist($termin),
-            'peringatan' => $this->peringatanBerkas($termin),
+            'peringatan' => $peringatan,
         ];
     }
 
