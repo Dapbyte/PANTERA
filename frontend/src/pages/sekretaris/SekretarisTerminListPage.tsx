@@ -14,6 +14,7 @@ import { EarlyWarningStatusBadge } from '../../components/common/EarlyWarningVis
 import { getEarlyWarningTone } from '../../lib/earlyWarningTheme';
 import { DESKTOP_BUTTON_SPRING, useIsDesktop } from '../../lib/motionPresets';
 import { MobileEntityCard, SkeletonDashboard, StatusIndicator } from '../../components/ui';
+import { getProjectStatusProps } from '../../lib/statusMaps';
 import { AlertCircle, Building2, Calendar, ChevronRight, FileCheck2, Search } from 'lucide-react';
 
 interface SekretarisTerminListPageProps {
@@ -48,16 +49,18 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
   );
 
   const enriched = projects.map((proj) => {
+    const isClosed = proj.status_proyek === 'Selesai' || proj.status_proyek === 'Dibatalkan';
     const ew = ewByProject.get(proj.id_proyek);
-    const status: EarlyWarningStatus = ew?.status ?? 'Aman';
+    const status: EarlyWarningStatus = isClosed ? 'Aman' : (ew?.status ?? 'Aman');
     const menungguKeuangan =
-      proj.status_proyek === 'Menunggu Data Keuangan' || proj.siap_keuangan === false;
+      !isClosed && (proj.status_proyek === 'Menunggu Data Keuangan' || proj.siap_keuangan === false);
     return {
       ...proj,
+      isClosed,
       menungguKeuangan,
       ewStatus: status,
-      estimasiTelat: ew?.estimasi_hari_terlambat ?? 0,
-      estimasiKerugian: ew?.estimasi_kerugian ?? 0,
+      estimasiTelat: isClosed ? 0 : (ew?.estimasi_hari_terlambat ?? 0),
+      estimasiKerugian: isClosed ? 0 : (ew?.estimasi_kerugian ?? 0),
     };
   });
 
@@ -74,12 +77,13 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
         ? true
         : selectedStatus === 'Menunggu Keuangan'
           ? item.menungguKeuangan
-          : item.ewStatus === selectedStatus;
+          : !item.isClosed && item.ewStatus === selectedStatus;
     return matchSearch && matchStatus;
   });
 
-  const hasKritis = enriched.some((p) => p.ewStatus === 'Kritis');
-  const hasWaspada = enriched.some((p) => p.ewStatus === 'Waspada');
+  const activeEnriched = enriched.filter((p) => !p.isClosed);
+  const hasKritis = activeEnriched.some((p) => p.ewStatus === 'Kritis');
+  const hasWaspada = activeEnriched.some((p) => p.ewStatus === 'Waspada');
   const summaryStatus: EarlyWarningStatus = hasKritis
     ? 'Kritis'
     : hasWaspada
@@ -245,7 +249,11 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                       }
                       trailing={
                         <>
-                          <EarlyWarningStatusBadge status={item.ewStatus} />
+                          {item.isClosed ? (
+                            <StatusIndicator {...getProjectStatusProps(item.status_proyek)} size="xs" />
+                          ) : (
+                            <EarlyWarningStatusBadge status={item.ewStatus} />
+                          )}
                           <ChevronRight className="h-4 w-4 text-gray-400" />
                         </>
                       }
@@ -305,7 +313,11 @@ export const SekretarisTerminListPage: React.FC<SekretarisTerminListPageProps> =
                             {formatTanggal(item.posisi_termin_berjalan?.tenggat_waktu)}
                           </td>
                           <td className="py-3.5 px-4">
-                            <EarlyWarningStatusBadge status={item.ewStatus} />
+                            {item.isClosed ? (
+                              <StatusIndicator {...getProjectStatusProps(item.status_proyek)} size="xs" />
+                            ) : (
+                              <EarlyWarningStatusBadge status={item.ewStatus} />
+                            )}
                           </td>
                           <td className="py-3.5 pl-2 pr-5 text-right">
                             <ChevronRight className="inline-block h-4 w-4 text-gray-400 transition group-hover:text-[#245EDF]" />

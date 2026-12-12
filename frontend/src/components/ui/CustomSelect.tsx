@@ -63,7 +63,7 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   }, [open]);
 
   const filtered = searchable
-    ? options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()))
+    ? options.filter((o) => String(o.label ?? '').toLowerCase().includes(search.toLowerCase()))
     : options;
 
   return (

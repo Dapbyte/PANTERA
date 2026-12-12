@@ -21,6 +21,11 @@ import { extractApiError } from '../../lib/api';
 import { formatSatuan, formatTanggal } from '../../lib/formatters';
 import { validateDocumentFile, validateImageFiles } from '../../lib/fileValidation';
 import { EarlyWarningStatusBanner } from '../../components/common/EarlyWarningVisuals';
+import {
+  CancelProjectModal,
+  ClosedProjectBanner,
+  type CancelProjectTarget,
+} from '../../components/common/CancelProjectModal';
 import { MaterialRequestModal } from '../../components/admin/MaterialRequestModal';
 import { WeatherForecastWidget } from '../../components/admin/WeatherForecastWidget';
 import { DocumentPreviewModal } from '../../components/common/DocumentPreviewModal';
@@ -57,6 +62,7 @@ import {
 import {
   Activity,
   AlertTriangle,
+  Ban,
   Calendar,
   CheckCircle2,
   ChevronRight,
@@ -138,6 +144,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
   // Modal request material
   const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false);
   const [editingRevisionReq, setEditingRevisionReq] = useState<RequestMaterial | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<CancelProjectTarget | null>(null);
 
   // Termin upload & inline preview state
   const [busyDocType, setBusyDocType] = useState<string | null>(null);
@@ -244,9 +251,22 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
   };
 
   const handleMarkSelesai = async () => {
+    const realisasi = detail?.rekap_progres.persentase_realisasi_terakhir ?? 0;
+    const terminBelumCair = detail?.rekap_termin.termin_belum_cair ?? 0;
+    if (realisasi < 100 || terminBelumCair > 0) {
+      const reasons: string[] = [];
+      if (realisasi < 100) reasons.push(`progres fisik baru ${realisasi}% (wajib 100%)`);
+      if (terminBelumCair > 0) reasons.push(`masih ada ${terminBelumCair} termin belum SP2D cair`);
+      showToast({
+        type: 'error',
+        message: `Belum dapat ditandai Selesai: ${reasons.join(' dan ')}. Gunakan tombol Batalkan Proyek jika proyek dihentikan sepihak oleh pemberi kerja.`,
+      });
+      return;
+    }
+
     const ok = await confirm({
       title: 'Selesaikan Proyek',
-      message: `Tandai proyek ${detail?.proyek.kode_proyek} sebagai Selesai?`,
+      message: `Tandai proyek ${detail?.proyek.kode_proyek} sebagai Selesai? Proyek yang sudah selesai akan dikunci menjadi baca-saja.`,
       confirmLabel: 'Ya, Tandai Selesai',
       cancelLabel: 'Batal',
       variant: 'primary',
@@ -516,42 +536,74 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={openEditProyek}
-            className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50"
-          >
-            <Edit3 className="h-3.5 w-3.5 text-[#245EDF]" />
-            <span>Edit Info Proyek</span>
-          </button>
+          {detail?.proyek.status_proyek !== 'Selesai' &&
+            detail?.proyek.status_proyek !== 'Dibatalkan' && (
+              <>
+                <button
+                  type="button"
+                  onClick={openEditProyek}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50"
+                >
+                  <Edit3 className="h-3.5 w-3.5 text-[#245EDF]" />
+                  <span>Edit Info Proyek</span>
+                </button>
 
-          {detail?.proyek.status_proyek === 'Aktif' && (
-            <button
-              type="button"
-              onClick={() => void handleMarkSelesai()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Tandai Selesai</span>
-            </button>
-          )}
+                {detail?.proyek.status_proyek === 'Aktif' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleMarkSelesai()}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Tandai Selesai</span>
+                  </button>
+                )}
 
-          {detail?.proyek.status_proyek === 'Menunggu Data Keuangan' &&
-            progressList.length === 0 &&
-            materialList.length === 0 && (
-              <button
-                type="button"
-                onClick={() => void handleDeleteDraft()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Hapus Draft</span>
-              </button>
+                {detail?.proyek && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCancelTarget({
+                        idProyek: detail.proyek.id_proyek,
+                        kodeProyek: detail.proyek.kode_proyek,
+                        namaProyek: detail.proyek.nama_proyek,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    <span>Batalkan Proyek</span>
+                  </button>
+                )}
+
+                {detail?.proyek.status_proyek === 'Menunggu Data Keuangan' &&
+                  progressList.length === 0 &&
+                  materialList.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteDraft()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Hapus Draft</span>
+                    </button>
+                  )}
+              </>
             )}
         </div>
       </div>
 
-      {!siapKeuangan && detail?.proyek && (
+      <ClosedProjectBanner
+        statusProyek={detail?.proyek.status_proyek}
+        alasanPembatalan={detail?.proyek.alasan_pembatalan}
+        dibatalkanOlehNama={detail?.proyek.dibatalkan_oleh_nama}
+        dibatalkanPada={detail?.proyek.dibatalkan_pada}
+      />
+
+      {!siapKeuangan &&
+        detail?.proyek &&
+        detail.proyek.status_proyek !== 'Selesai' &&
+        detail.proyek.status_proyek !== 'Dibatalkan' && (
         <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div>
@@ -621,7 +673,11 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
             })}
           </div>
 
-          {ew && <EarlyWarningStatusBanner analysis={ew} />}
+          {ew &&
+            detail?.proyek.status_proyek !== 'Selesai' &&
+            detail?.proyek.status_proyek !== 'Dibatalkan' && (
+              <EarlyWarningStatusBanner analysis={ew} />
+            )}
 
           {/* LAP-03: 3 Card Menu Fitur Operasional Proyek */}
           <div>
@@ -1049,7 +1105,11 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
 
                     <button
                       type="submit"
-                      disabled={submittingProgres}
+                      disabled={
+                        submittingProgres ||
+                        detail?.proyek.status_proyek === 'Selesai' ||
+                        detail?.proyek.status_proyek === 'Dibatalkan'
+                      }
                       className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#245EDF] px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-blue-500/20 hover:bg-blue-600 disabled:opacity-60 sm:w-auto"
                     >
                       <CheckCircle2 className="h-4 w-4" />
@@ -1636,6 +1696,12 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
             </div>
           </form>
       </MotionModal>
+
+      <CancelProjectModal
+        target={cancelTarget}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={() => void invalidateProjectData()}
+      />
     </div>
   );
 };

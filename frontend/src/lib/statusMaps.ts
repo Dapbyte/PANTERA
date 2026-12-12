@@ -15,6 +15,8 @@ export function getProjectStatusProps(status: string): StatusIndicatorMeta {
       return { label: status, tone: 'neutral' };
     case 'Selesai':
       return { label: status, tone: 'info' };
+    case 'Dibatalkan':
+      return { label: status, tone: 'danger' };
     default:
       return { label: status, tone: 'neutral' };
   }

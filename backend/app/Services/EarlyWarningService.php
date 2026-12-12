@@ -126,6 +126,16 @@ class EarlyWarningService
             ],
         ];
 
+        // Proyek yang sudah Selesai atau Dibatalkan tidak lagi dievaluasi risiko Early Warning.
+        if (in_array($proyek->status_proyek, [Proyek::STATUS_SELESAI, Proyek::STATUS_DIBATALKAN], true)) {
+            $payload['prediksi']['hari_terlambat_kendala'] = 0;
+            $payload['prediksi']['hari_terlambat_cuaca'] = 0;
+            $payload['prediksi']['estimasi_hari_terlambat'] = 0;
+            $payload['prediksi']['estimasi_kerugian'] = 0.0;
+
+            return $payload;
+        }
+
         $statusCuaca = $this->evaluasiStatusTanpaTermin($cuaca, $skorKendala, $hariKendala, $adaKendalaBerat, $cfg);
 
         // Bila semua termin sudah diajukan / SP2D cair, risiko penagihan telah selesai.
@@ -161,6 +171,13 @@ class EarlyWarningService
 
         $laju = $this->hitungLaju($laporan);
         $lajuRencana = ($target - $targetAwal) / $totalHari;
+        if ($realisasi < $targetAwal) {
+            $totalHariProyek = max(
+                1,
+                $this->selisihHari(Tanggal::carbon($proyek->tanggal_mulai)->startOfDay(), $tenggat)
+            );
+            $lajuRencana = max($lajuRencana, $target / $totalHariProyek);
+        }
         $lajuPakai = ($laju !== null && $laju > 0) ? $laju : $lajuRencana;
 
         $hariTerlambatProgres = 0;

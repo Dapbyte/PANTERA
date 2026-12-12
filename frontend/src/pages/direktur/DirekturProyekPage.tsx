@@ -22,7 +22,13 @@ import { EarlyWarningStatusBadge } from '../../components/common/EarlyWarningVis
 import { ProjectMonitoringPanel } from '../../components/common/ProjectMonitoringPanel';
 import { AssignPmModal, type AssignPmTarget } from '../../components/common/AssignPmModal';
 import {
+  CancelProjectModal,
+  ClosedProjectBanner,
+  type CancelProjectTarget,
+} from '../../components/common/CancelProjectModal';
+import {
   AlertCircle,
+  Ban,
   Banknote,
   Building2,
   Calendar,
@@ -37,8 +43,9 @@ import {
 export const DirekturProyekPage: React.FC = () => {
   const [monitoringProjectId, setMonitoringProjectId] = useUrlId('pantau');
   const [statusFilter, setStatusFilter] = useState<
-    'Aktif' | 'Selesai' | 'Menunggu Keuangan' | 'Semua'
+    'Aktif' | 'Selesai' | 'Dibatalkan' | 'Menunggu Keuangan' | 'Semua'
   >('Aktif');
+  const [cancelTarget, setCancelTarget] = useState<CancelProjectTarget | null>(null);
 
   const {
     data: projects = [],
@@ -60,10 +67,14 @@ export const DirekturProyekPage: React.FC = () => {
       ? projects.find((item) => item.id_proyek === monitoringProjectId) ?? null
       : null;
 
+  const monitoringIsClosed =
+    monitoringProject?.status_proyek === 'Selesai' ||
+    monitoringProject?.status_proyek === 'Dibatalkan';
+
   const { data: monitoringEw } = useQuery<EarlyWarningAnalysis>({
     queryKey: ['early-warning', 'direktur-modal', monitoringProject?.id_proyek],
     queryFn: () => earlyWarningService.getProjectAnalysis(monitoringProject!.id_proyek),
-    enabled: Boolean(monitoringProject),
+    enabled: Boolean(monitoringProject) && !monitoringIsClosed,
   });
 
   const [assignTarget, setAssignTarget] = useState<AssignPmTarget | null>(null);
@@ -108,10 +119,41 @@ export const DirekturProyekPage: React.FC = () => {
               </div>
             </div>
           </div>
-          {monitoringEw && <EarlyWarningStatusBadge status={monitoringEw.status} />}
+          <div className="flex flex-wrap items-center gap-2">
+            {monitoringIsClosed ? (
+              <StatusIndicator {...getProjectStatusProps(monitoringProject.status_proyek)} size="xs" />
+            ) : (
+              <>
+                {monitoringEw && <EarlyWarningStatusBadge status={monitoringEw.status} />}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCancelTarget({
+                      idProyek: monitoringProject.id_proyek,
+                      kodeProyek: monitoringProject.kode_proyek,
+                      namaProyek: monitoringProject.nama_proyek,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  <span>Batalkan Proyek</span>
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
+        <ClosedProjectBanner
+          statusProyek={monitoringProject.status_proyek}
+          alasanPembatalan={monitoringProject.alasan_pembatalan}
+          dibatalkanOlehNama={monitoringProject.dibatalkan_oleh_nama}
+          dibatalkanPada={monitoringProject.dibatalkan_pada}
+        />
+
         <ProjectMonitoringPanel proyekId={monitoringProject.id_proyek} />
+
+        <CancelProjectModal target={cancelTarget} onClose={() => setCancelTarget(null)} />
       </div>
     );
   }
@@ -133,11 +175,14 @@ export const DirekturProyekPage: React.FC = () => {
             ariaLabel="Filter status proyek"
             value={statusFilter}
             onChange={(val) =>
-              setStatusFilter(val as 'Aktif' | 'Selesai' | 'Menunggu Keuangan' | 'Semua')
+              setStatusFilter(
+                val as 'Aktif' | 'Selesai' | 'Dibatalkan' | 'Menunggu Keuangan' | 'Semua'
+              )
             }
             options={[
               { value: 'Aktif', label: 'Proyek Aktif' },
               { value: 'Selesai', label: 'Proyek Selesai' },
+              { value: 'Dibatalkan', label: 'Proyek Dibatalkan' },
               { value: 'Menunggu Keuangan', label: 'Menunggu Keuangan' },
               { value: 'Semua', label: 'Semua Status' },
             ]}
@@ -323,12 +368,28 @@ export const DirekturProyekPage: React.FC = () => {
                               icon: <Eye className="h-4 w-4 text-[#245EDF]" />,
                               onClick: () => setMonitoringProjectId(p.id_proyek),
                             },
-                            {
-                              key: 'alih-pm',
-                              label: 'Alih PM',
-                              icon: <UserCog className="h-4 w-4 text-[#245EDF]" />,
-                              onClick: () => openAssignModal(p),
-                            },
+                            ...(p.status_proyek !== 'Selesai' && p.status_proyek !== 'Dibatalkan'
+                              ? [
+                                  {
+                                    key: 'alih-pm',
+                                    label: 'Alih PM',
+                                    icon: <UserCog className="h-4 w-4 text-[#245EDF]" />,
+                                    onClick: () => openAssignModal(p),
+                                  },
+                                  {
+                                    key: 'batalkan',
+                                    label: 'Batalkan Proyek',
+                                    icon: <Ban className="h-4 w-4 text-rose-600" />,
+                                    variant: 'danger' as const,
+                                    onClick: () =>
+                                      setCancelTarget({
+                                        idProyek: p.id_proyek,
+                                        kodeProyek: p.kode_proyek,
+                                        namaProyek: p.nama_proyek,
+                                      }),
+                                  },
+                                ]
+                              : []),
                           ]}
                         />
                       </td>
@@ -342,6 +403,7 @@ export const DirekturProyekPage: React.FC = () => {
       )}
 
       <AssignPmModal target={assignTarget} onClose={() => setAssignTarget(null)} />
+      <CancelProjectModal target={cancelTarget} onClose={() => setCancelTarget(null)} />
     </div>
   );
 };

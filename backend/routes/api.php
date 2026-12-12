@@ -65,6 +65,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/projects/{id_proyek}', [ProjectController::class, 'destroy'])->whereNumber('id_proyek');
     });
 
+    Route::middleware('role:ProjectManager,Direktur')->group(function () {
+        Route::patch('/projects/{id_proyek}/batalkan', [ProjectController::class, 'markDibatalkan'])->whereNumber('id_proyek');
+    });
+
     Route::middleware('role:Keuangan')->group(function () {
         Route::put('/projects/{id_proyek}/keuangan', [ProjectController::class, 'updateFinance'])->whereNumber('id_proyek');
     });

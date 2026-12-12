@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ItemMaterial;
+use App\Models\Proyek;
 use App\Models\Rab;
 use App\Models\RequestMaterial;
 use App\Models\RiwayatRevisiMaterial;
@@ -151,6 +152,13 @@ class MaterialService
      */
     public function create(array $data, User $pengaju): RequestMaterial
     {
+        $proyek = Proyek::findOrFail((int) $data['id_proyek']);
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'id_proyek' => "Proyek berstatus {$proyek->status_proyek} tidak dapat menerima pengajuan material baru.",
+            ]);
+        }
+
         return DB::transaction(function () use ($data, $pengaju) {
             $request = RequestMaterial::create([
                 'no_request' => $this->generateNoRequest(),

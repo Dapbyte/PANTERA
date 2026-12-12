@@ -75,6 +75,12 @@ class ProjectService
      */
     public function updateProject(Proyek $proyek, array $data): Proyek
     {
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek berstatus {$proyek->status_proyek} bersifat baca-saja dan tidak dapat diubah.",
+            ]);
+        }
+
         $updates = [];
         foreach (['nama_proyek', 'dinas_pemberi_kerja', 'lokasi', 'deskripsi', 'tanggal_mulai', 'tanggal_selesai'] as $field) {
             if (array_key_exists($field, $data)) {
@@ -118,9 +124,9 @@ class ProjectService
             /** @var Proyek $locked */
             $locked = Proyek::whereKey($proyek->id_proyek)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status_proyek === Proyek::STATUS_SELESAI) {
+            if ($locked->isClosed()) {
                 throw ValidationException::withMessages([
-                    'status_proyek' => 'Data keuangan proyek yang sudah Selesai tidak dapat diubah.',
+                    'status_proyek' => "Data keuangan proyek berstatus {$locked->status_proyek} tidak dapat diubah.",
                 ]);
             }
 
@@ -246,6 +252,12 @@ class ProjectService
      */
     public function assignPm(Proyek $proyek, User $newPm): Proyek
     {
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek berstatus {$proyek->status_proyek} tidak dapat dialihkan PM-nya.",
+            ]);
+        }
+
         if (! $newPm->isProjectManager() || ! $newPm->status_aktif) {
             throw ValidationException::withMessages([
                 'id_pm' => 'Pengganti harus berupa akun Project Manager yang aktif.',
@@ -258,19 +270,63 @@ class ProjectService
     }
 
     /**
-     * PM menandai proyek yang sudah aktif menjadi Selesai.
+     * PM menandai proyek yang sudah aktif menjadi Selesai Normal.
+     * Wajib progres fisik mencapai 100% dan seluruh termin berstatus SP2D cair.
      */
     public function markSelesai(Proyek $proyek): Proyek
     {
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek sudah berstatus {$proyek->status_proyek}.",
+            ]);
+        }
+
         if (! $proyek->isFinanciallyReady()) {
             throw ValidationException::withMessages([
                 'status_proyek' => 'Proyek berstatus Menunggu Data Keuangan belum dapat ditandai Selesai.',
             ]);
         }
 
+        $realisasiTertinggi = (float) $proyek->progresFisik()->max('persentase_realisasi');
+        if ($realisasiTertinggi < 100.0) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek belum dapat ditandai Selesai karena progres fisik baru mencapai {$realisasiTertinggi}% (wajib 100%). Jika proyek dihentikan sepihak oleh pemberi kerja, gunakan fitur Batalkan Proyek.",
+            ]);
+        }
+
+        $terminBelumCair = $proyek->termin()
+            ->where('status_penagihan', '!=', Termin::STATUS_SP2D_CAIR)
+            ->count();
+        if ($terminBelumCair > 0) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek belum dapat ditandai Selesai karena masih ada {$terminBelumCair} termin yang belum SP2D cair. Jika proyek dihentikan sepihak oleh pemberi kerja, gunakan fitur Batalkan Proyek.",
+            ]);
+        }
+
         $proyek->update(['status_proyek' => Proyek::STATUS_SELESAI]);
 
-        return $proyek->fresh(['pembuat:id_pengguna,nama,email']) ?? $proyek;
+        return $proyek->fresh(['pembuat:id_pengguna,nama,email', 'dibatalkanOleh:id_pengguna,nama']) ?? $proyek;
+    }
+
+    /**
+     * PM pemilik proyek atau Direktur membatalkan proyek (misal pembatalan sepihak pemberi kerja).
+     */
+    public function markDibatalkan(Proyek $proyek, User $actor, string $alasan): Proyek
+    {
+        if ($proyek->isClosed()) {
+            throw ValidationException::withMessages([
+                'status_proyek' => "Proyek sudah berstatus {$proyek->status_proyek} dan tidak dapat dibatalkan lagi.",
+            ]);
+        }
+
+        $proyek->update([
+            'status_proyek' => Proyek::STATUS_DIBATALKAN,
+            'alasan_pembatalan' => trim($alasan),
+            'dibatalkan_pada' => now(),
+            'dibatalkan_oleh' => $actor->id_pengguna,
+        ]);
+
+        return $proyek->fresh(['pembuat:id_pengguna,nama,email', 'dibatalkanOleh:id_pengguna,nama']) ?? $proyek;
     }
 
     /**
@@ -349,6 +405,7 @@ class ProjectService
 
         $query = Proyek::with([
             'pembuat:id_pengguna,nama,email',
+            'dibatalkanOleh:id_pengguna,nama',
             'rab',
             'termin' => fn ($q) => $q->orderBy('nomor_termin', 'asc'),
             'progresFisik' => fn ($q) => $q->latest('tanggal_lapor')->latest('id_progres'),
@@ -402,6 +459,9 @@ class ProjectService
                 'tanggal_mulai' => Tanggal::format($proyek->tanggal_mulai),
                 'tanggal_selesai' => Tanggal::format($proyek->tanggal_selesai),
                 'status_proyek' => $proyek->status_proyek,
+                'alasan_pembatalan' => $proyek->alasan_pembatalan,
+                'dibatalkan_pada' => Tanggal::format($proyek->dibatalkan_pada),
+                'dibatalkan_oleh_nama' => $proyek->dibatalkanOleh?->nama,
                 'siap_keuangan' => $proyek->isFinanciallyReady(),
                 'pembuat' => $proyek->pembuat,
                 'ringkasan_rab' => $proyek->rab ? [
@@ -435,6 +495,7 @@ class ProjectService
     {
         $proyek = Proyek::with([
             'pembuat:id_pengguna,nama,email',
+            'dibatalkanOleh:id_pengguna,nama',
             'rab',
             'termin' => fn ($q) => $q->orderBy('nomor_termin', 'asc')->with('dokumenTermin'),
             'progresFisik' => fn ($q) => $q->latest('tanggal_lapor')->latest('id_progres')->with(['pelapor:id_pengguna,nama,peran', 'kendalaLapangan']),
@@ -482,6 +543,7 @@ class ProjectService
         $sisaTagihan = max(0.0, (float) ($proyek->nilai_kontrak ?? 0) - $totalTagihanCair);
         $proyekArray = $proyek->toArray();
         $proyekArray['siap_keuangan'] = $proyek->isFinanciallyReady();
+        $proyekArray['dibatalkan_oleh_nama'] = $proyek->dibatalkanOleh?->nama;
 
         return [
             'proyek' => $proyekArray,

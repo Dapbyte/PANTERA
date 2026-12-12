@@ -77,8 +77,6 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
 
   const [vendorModalItemId, setVendorModalItemId] = useState<number | null>(null);
   const [newVendorName, setNewVendorName] = useState('');
-  const [newVendorKontak, setNewVendorKontak] = useState('');
-  const [newVendorCatatan, setNewVendorCatatan] = useState('');
   const [newVendorErr, setNewVendorErr] = useState<string | null>(null);
   const [savingVendor, setSavingVendor] = useState(false);
 
@@ -372,8 +370,6 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                             type="button"
                             onClick={() => {
                               setNewVendorName('');
-                              setNewVendorKontak('');
-                              setNewVendorCatatan('');
                               setNewVendorErr(null);
                               setVendorModalItemId(item.id_item);
                             }}
@@ -392,20 +388,20 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                           value={draft.vendor_nama}
                           placeholder="Pilih atau cari vendor..."
                           options={(() => {
-                            const safeVendors = ensureArray(vendors);
-                            const names = new Set<string>(safeVendors.map((v) => v.nama_vendor));
+                            const safeVendors = ensureArray(vendors).filter(
+                              (v): v is Vendor =>
+                                Boolean(v && typeof v.nama_vendor === 'string' && v.nama_vendor.trim() !== '')
+                            );
+                            const names = new Set<string>(safeVendors.map((v) => v.nama_vendor.trim()));
                             if (draft.vendor_nama.trim()) {
                               names.add(draft.vendor_nama.trim());
                             }
                             return Array.from(names)
                               .sort((a, b) => a.localeCompare(b, 'id'))
-                              .map((name) => {
-                                const found = safeVendors.find((v) => v.nama_vendor === name);
-                                return {
-                                  value: name,
-                                  label: found?.kontak ? `${name} (${found.kontak})` : name,
-                                };
-                              });
+                              .map((name) => ({
+                                value: name,
+                                label: name,
+                              }));
                           })()}
                           onChange={(val) => {
                             updateDraft(item.id_item, { vendor_nama: val });
@@ -574,8 +570,6 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
             try {
               const created = await vendorService.create({
                 nama_vendor: trimmed,
-                kontak: newVendorKontak.trim() || null,
-                catatan: newVendorCatatan.trim() || null,
               });
               await queryClient.invalidateQueries({ queryKey: ['vendors'] });
               if (vendorModalItemId !== null) {
@@ -610,7 +604,9 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
 
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block font-semibold text-gray-700">Nama Vendor</label>
+              <label className="mb-1 block font-semibold text-gray-700">
+                Nama Perusahaan / Vendor
+              </label>
               <input
                 type="text"
                 value={newVendorName}
@@ -622,30 +618,6 @@ export const SekretarisValidasiPage: React.FC<SekretarisValidasiPageProps> = ({
                 className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
               />
               <FieldError message={newVendorErr} />
-            </div>
-
-            <div>
-              <label className="mb-1 block font-semibold text-gray-700">
-                Kontak / Telepon (Opsional)
-              </label>
-              <input
-                type="text"
-                value={newVendorKontak}
-                onChange={(e) => setNewVendorKontak(e.target.value)}
-                placeholder="PIC / No. Telepon vendor"
-                className="w-full rounded-xl border border-gray-200 bg-slate-50 px-3 py-2 focus:border-[#245EDF] focus:bg-white focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block font-semibold text-gray-700">Catatan (Opsional)</label>
-              <textarea
-                rows={2}
-                value={newVendorCatatan}
-                onChange={(e) => setNewVendorCatatan(e.target.value)}
-                placeholder="Catatan lokasi atau kategori material vendor..."
-                className="w-full rounded-xl border border-gray-200 bg-slate-50 p-2.5 focus:border-[#245EDF] focus:bg-white focus:outline-none"
-              />
             </div>
           </div>
 
