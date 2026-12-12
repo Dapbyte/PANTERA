@@ -35,6 +35,14 @@ class RekomendasiService
         $lebat = is_array($cuaca) ? (int) ($cuaca['hari_hujan_lebat'] ?? 0) : 0;
         $ringan = is_array($cuaca) ? (int) ($cuaca['hari_hujan_ringan'] ?? 0) : 0;
 
+        if (($payload['status_proyek'] ?? '') === 'Selesai') {
+            return 'Proyek telah selesai. Pemantauan peringatan dini tidak lagi aktif.';
+        }
+
+        if (($payload['status_proyek'] ?? '') === 'Dibatalkan') {
+            return 'Proyek telah dibatalkan. Pemantauan peringatan dini tidak lagi aktif.';
+        }
+
         if ($payload['termin_berjalan'] === null) {
             if ($lebat >= 3 || ($lebat >= 1 && $payload['status'] !== EarlyWarningService::STATUS_AMAN)) {
                 return "Prakiraan 7 hari ke depan menunjukkan {$lebat} hari hujan lebat. Jadwalkan pekerjaan luar ruangan pada jendela cuaca cerah dan lindungi material lapangan.";
@@ -53,6 +61,18 @@ class RekomendasiService
 
         $bagian = [];
 
+        $progres = is_array($payload['progres'] ?? null) ? $payload['progres'] : [];
+        $deviasi = isset($progres['deviasi_poin']) && is_numeric($progres['deviasi_poin'])
+            ? (float) $progres['deviasi_poin']
+            : 0.0;
+        $toleransi = (float) config('pantera.early_warning.toleransi_deviasi', 5.0);
+        if ($deviasi < -$toleransi) {
+            $realisasiPct = round((float) ($progres['realisasi_terakhir'] ?? 0), 1);
+            $targetPct = round((float) ($progres['target_ekspektasi'] ?? 0), 1);
+            $lagPoin = round(abs($deviasi), 1);
+            $bagian[] = "Realisasi fisik {$realisasiPct}% tertinggal {$lagPoin} poin dari target kurva S ({$targetPct}%).";
+        }
+
         $hari = (int) ($payload['prediksi']['estimasi_hari_terlambat'] ?? 0);
         if ($hari > 0) {
             if ($hideFinancials) {
@@ -63,8 +83,12 @@ class RekomendasiService
             }
         }
 
-        if ($lebat > 0 || $ringan >= 2) {
+        if ($lebat > 0 && $ringan > 0) {
             $bagian[] = "Prakiraan cuaca mendeteksi {$lebat} hari hujan lebat dan {$ringan} hari hujan ringan; atur ulang pekerjaan terbuka serta pengamanan stok material.";
+        } elseif ($lebat > 0) {
+            $bagian[] = "Prakiraan cuaca mendeteksi {$lebat} hari hujan lebat; atur ulang pekerjaan terbuka serta pengamanan stok material.";
+        } elseif ($ringan >= 2) {
+            $bagian[] = "Prakiraan cuaca mendeteksi {$ringan} hari hujan ringan; atur ulang pekerjaan terbuka serta pengamanan stok material.";
         }
 
         $saranKendala = $this->saranKendalaDominan($payload['kendala_aktif'] ?? []);
