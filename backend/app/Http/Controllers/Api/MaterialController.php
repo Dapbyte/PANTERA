@@ -110,10 +110,6 @@ class MaterialController extends Controller
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
         }
 
-        if ((int) $material->id_pengaju !== (int) $user->id_pengguna) {
-            return $this->errorResponse('Akses ditolak: Anda hanya dapat merevisi pengajuan yang Anda buat.', 403);
-        }
-
         $updated = $this->materialService->revise($material, $user, $request->validated());
 
         return $this->successResponse(
