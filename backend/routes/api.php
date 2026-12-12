@@ -103,8 +103,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/termin/{id_termin}/checklist', [TerminController::class, 'checklist'])->whereNumber('id_termin');
         Route::get('/termin/{id_termin}/dokumen/{id_dokumen}/file', [TerminController::class, 'fileDokumen'])
             ->whereNumber(['id_termin', 'id_dokumen']);
-        Route::patch('/progress/{id_progres}/verifikasi', [ProgressController::class, 'verifikasi'])
-            ->whereNumber('id_progres');
     });
 
     // Operasional proyek & unggah dokumen termin: ProjectManager (proyek sendiri)
@@ -133,6 +131,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Portofolio early warning & kredit bank: Direktur & Keuangan
     Route::middleware('role:Direktur,Keuangan')->group(function () {
+        Route::patch('/progress/{id_progres}/verifikasi', [ProgressController::class, 'verifikasi'])
+            ->whereNumber('id_progres');
         Route::get('/early-warning', [EarlyWarningController::class, 'index']);
         Route::get('/bank-credits', [BankCreditController::class, 'index']);
         Route::get('/mitra-bank', [MitraBankController::class, 'index']);
