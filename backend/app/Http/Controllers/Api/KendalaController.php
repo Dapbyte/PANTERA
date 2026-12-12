@@ -89,7 +89,10 @@ class KendalaController extends Controller
         /** @var User $user */
         $user = $request->user();
         $idProyek = (int) ($kendala->id_proyek ?? ($kendala->progresFisik ? $kendala->progresFisik->id_proyek : 0));
-        if ($idProyek > 0 && ! $user->canAccessProyek($idProyek)) {
+        if ($idProyek <= 0) {
+            return $this->errorResponse('Proyek terkait kendala tidak ditemukan.', 404);
+        }
+        if (! $user->canAccessProyek($idProyek)) {
             return $this->errorResponse('Akses ditolak: Anda tidak memiliki akses ke proyek ini.', 403);
         }
 
