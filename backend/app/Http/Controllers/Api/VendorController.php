@@ -21,7 +21,7 @@ class VendorController extends Controller
         $vendors = Cache::remember(
             'vendors.list',
             now()->addHours(6),
-            fn () => Vendor::query()->orderBy('nama_vendor')->get()
+            fn (): array => Vendor::query()->orderBy('nama_vendor')->get()->values()->all()
         );
 
         return $this->successResponse($vendors, 'Daftar vendor berhasil dimuat.');
