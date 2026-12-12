@@ -424,7 +424,12 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
   const effectiveProjectId = formProjectId || (projects[0] ? String(projects[0].id_proyek) : '');
 
+  const detailRequestSeqRef = useRef(0);
+
   const closeDetailModal = () => {
+    detailRequestSeqRef.current += 1;
+    setLoadingDetail(false);
+    setPreviewLoading(false);
     setSelectedDetail(null);
     setEditLocationMode(false);
     setPreviewError(null);
@@ -440,11 +445,18 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     if (!selectedDetail && !loadingDetail) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        detailRequestSeqRef.current += 1;
+        setLoadingDetail(false);
+        setPreviewLoading(false);
         setSelectedDetail(null);
         setEditLocationMode(false);
         setPreviewError(null);
         setPreviewContentType('');
         setPreviewZoom(100);
+        setPreviewObjectUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return null;
+        });
       }
     };
     window.addEventListener('keydown', handleEsc, true);
@@ -452,6 +464,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
   }, [selectedDetail, loadingDetail]);
 
   const handleOpenDetail = async (item: ArsipDokumen) => {
+    const reqId = ++detailRequestSeqRef.current;
     setLoadingDetail(true);
     setEditLocationMode(false);
     setEditLocError(null);
@@ -464,6 +477,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
 
     try {
       const detail = await archiveService.getArchiveDetail(item.id_arsip);
+      if (detailRequestSeqRef.current !== reqId) return;
       setSelectedDetail(detail);
       setEditRuang(detail.lokasi_arsip_fisik?.ruang_simpan || '');
       setEditRak(detail.lokasi_arsip_fisik?.nomor_rak || '');
@@ -475,16 +489,21 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
         setPreviewLoading(true);
         try {
           const { blob, contentType } = await archiveService.fetchArchiveFileBlob(item.id_arsip);
+          if (detailRequestSeqRef.current !== reqId) return;
           const url = URL.createObjectURL(blob);
           setPreviewObjectUrl(url);
           setPreviewContentType(contentType);
         } catch (err: unknown) {
+          if (detailRequestSeqRef.current !== reqId) return;
           setPreviewError(extractApiError(err, 'Gagal memuat preview dokumen digital.'));
         } finally {
-          setPreviewLoading(false);
+          if (detailRequestSeqRef.current === reqId) {
+            setPreviewLoading(false);
+          }
         }
       }
     } catch (err: unknown) {
+      if (detailRequestSeqRef.current !== reqId) return;
       setLoadingDetail(false);
       showToast({
         type: 'error',
@@ -1073,6 +1092,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                   value={filterProjectId}
                   onChange={(val) => {
                     setFilterProjectId(val);
+                    setMobileFolderViewId(val);
                     setPage(1);
                   }}
                   options={[
