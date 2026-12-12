@@ -53,6 +53,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
   });
 
   const menungguList = requests.filter((r) => r.status_approval === 'Menunggu Direktur');
+  const revisiCount = requests.filter((r) => r.status_approval === 'Perlu Revisi').length;
   const daruratCount = menungguList.filter((r) => r.sifat_pengajuan === 'Darurat').length;
 
   const displayedList =
@@ -184,7 +185,7 @@ export const DirekturBerandaPage: React.FC<DirekturBerandaPageProps> = ({
                   [
                     { key: 'Menunggu Direktur', label: `Menunggu Direktur (${menungguList.length})` },
                     { key: 'Selesai', label: 'Selesai / PO' },
-                    { key: 'Perlu Revisi', label: 'Perlu Revisi' },
+                    { key: 'Perlu Revisi', label: `Perlu Revisi (${revisiCount})` },
                     { key: 'Semua', label: 'Semua Status' },
                   ] as const
                 ).map((tab) => (

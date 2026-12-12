@@ -50,6 +50,10 @@ export const SekretarisBerandaPage: React.FC<SekretarisBerandaPageProps> = ({
 
   const totalSisaPagu = projects.reduce((sum, p) => sum + (p.ringkasan_rab?.sisa_pagu ?? 0), 0);
   const diajukanList = requests.filter((r) => r.status_approval === 'Diajukan');
+  const menungguDirekturCount = requests.filter(
+    (r) => r.status_approval === 'Menunggu Direktur'
+  ).length;
+  const revisiCount = requests.filter((r) => r.status_approval === 'Perlu Revisi').length;
   const daruratCount = diajukanList.filter((r) => r.sifat_pengajuan === 'Darurat').length;
   const displayedList =
     filterTab === 'Semua'
@@ -179,8 +183,8 @@ export const SekretarisBerandaPage: React.FC<SekretarisBerandaPageProps> = ({
                 {(
                   [
                     { key: 'Diajukan', label: `Perlu Review (${diajukanList.length})` },
-                    { key: 'Menunggu Direktur', label: 'Menunggu Direktur' },
-                    { key: 'Perlu Revisi', label: 'Perlu Revisi' },
+                    { key: 'Menunggu Direktur', label: `Menunggu Direktur (${menungguDirekturCount})` },
+                    { key: 'Perlu Revisi', label: `Perlu Revisi (${revisiCount})` },
                     { key: 'Selesai', label: 'Selesai' },
                     { key: 'Semua', label: 'Semua' },
                   ] as const
