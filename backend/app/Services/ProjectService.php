@@ -30,17 +30,15 @@ class ProjectService
      */
     public function generateKodeProyek(): string
     {
-        $lastProyek = Proyek::where('kode_proyek', 'like', 'P%')
-            ->orderBy('id_proyek', 'desc')
-            ->limit(50)
-            ->get()
-            ->first(fn (Proyek $proyek) => preg_match('/^P\d+$/', (string) $proyek->kode_proyek) === 1);
-
-        if (! $lastProyek || ! preg_match('/^P(\d+)$/', (string) $lastProyek->kode_proyek, $matches)) {
-            return 'P001';
+        $maxSeq = 0;
+        $codes = Proyek::where('kode_proyek', 'like', 'P%')->pluck('kode_proyek');
+        foreach ($codes as $code) {
+            if (preg_match('/^P(\d+)$/', (string) $code, $matches) === 1) {
+                $maxSeq = max($maxSeq, (int) $matches[1]);
+            }
         }
 
-        return sprintf('P%03d', ((int) $matches[1]) + 1);
+        return sprintf('P%03d', $maxSeq + 1);
     }
 
     /**
@@ -92,9 +90,9 @@ class ProjectService
 
         if (array_key_exists('status_proyek', $data)) {
             $requestedStatus = (string) $data['status_proyek'];
-            if (! $proyek->isFinanciallyReady() && in_array($requestedStatus, [Proyek::STATUS_AKTIF, Proyek::STATUS_SELESAI], true)) {
+            if (! $proyek->isFinanciallyReady() && $requestedStatus !== Proyek::STATUS_MENUNGGU_KEUANGAN) {
                 throw ValidationException::withMessages([
-                    'status_proyek' => 'Status proyek baru dapat diaktifkan setelah Keuangan melengkapi data keuangan.',
+                    'status_proyek' => 'Status proyek baru dapat diubah setelah Keuangan melengkapi data keuangan.',
                 ]);
             }
             if ($proyek->isFinanciallyReady()) {
@@ -116,9 +114,15 @@ class ProjectService
      */
     public function updateProjectFinance(Proyek $proyek, array $data, ?User $keuangan = null): Proyek
     {
-        return DB::transaction(function () use ($proyek, $data) {
+        $updated = DB::transaction(function () use ($proyek, $data) {
             /** @var Proyek $locked */
             $locked = Proyek::whereKey($proyek->id_proyek)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status_proyek === Proyek::STATUS_SELESAI) {
+                throw ValidationException::withMessages([
+                    'status_proyek' => 'Data keuangan proyek yang sudah Selesai tidak dapat diubah.',
+                ]);
+            }
 
             $pendingDirector = RequestMaterial::where('id_proyek', $locked->id_proyek)
                 ->where('status_approval', RequestMaterial::STATUS_MENUNGGU_DIREKTUR)
@@ -134,7 +138,9 @@ class ProjectService
             /** @var Rab|null $rab */
             $rab = Rab::where('id_proyek', $locked->id_proyek)->lockForUpdate()->first();
             if ($rab) {
-                $realisasiTerpakai = max(0.0, round((float) $rab->total_pagu - (float) $rab->sisa_pagu, 2));
+                $poSpend = round((float) TransaksiPembelian::where('id_proyek', $locked->id_proyek)->sum('total_nominal'), 2);
+                $rabDelta = max(0.0, round((float) $rab->total_pagu - (float) $rab->sisa_pagu, 2));
+                $realisasiTerpakai = max($poSpend, $rabDelta);
                 if ($newTotalPagu + 0.001 < $realisasiTerpakai) {
                     throw ValidationException::withMessages([
                         'total_pagu' => 'Total pagu RAB tidak boleh lebih kecil dari realisasi yang sudah terpakai.',
@@ -164,12 +170,20 @@ class ProjectService
             foreach ($data['termin'] as $item) {
                 $idTermin = ! empty($item['id_termin']) ? (int) $item['id_termin'] : null;
                 $termin = $idTermin ? $existingTermins->get($idTermin) : null;
+                if ($idTermin !== null && ! $termin instanceof Termin) {
+                    throw ValidationException::withMessages([
+                        'termin' => 'Termin yang dipilih tidak ditemukan pada proyek ini.',
+                    ]);
+                }
                 if ($termin instanceof Termin) {
                     if ($termin->status_penagihan !== Termin::STATUS_BELUM_SIAP) {
                         $sameNominal = abs((float) $termin->nilai_tagihan - (float) $item['nilai_tagihan']) <= 0.01;
-                        if (! $sameNominal) {
+                        $sameNomor = (int) $termin->nomor_termin === (int) $item['nomor_termin'];
+                        $samePct = abs((float) $termin->target_persentase - (float) $item['target_persentase']) <= 0.01;
+                        $sameTenggat = Tanggal::format($termin->tenggat_waktu) === substr((string) $item['tenggat_waktu'], 0, 10);
+                        if (! $sameNominal || ! $sameNomor || ! $samePct || ! $sameTenggat) {
                             throw ValidationException::withMessages([
-                                'termin' => "Nominal Termin {$termin->nomor_termin} berstatus '{$termin->status_penagihan}' tidak boleh diubah.",
+                                'termin' => "Termin {$termin->nomor_termin} berstatus '{$termin->status_penagihan}' tidak boleh diubah.",
                             ]);
                         }
                     }
@@ -221,6 +235,10 @@ class ProjectService
                 'termin' => fn ($q) => $q->orderBy('nomor_termin'),
             ]) ?? $locked;
         });
+
+        app(EarlyWarningService::class)->refresh($updated);
+
+        return $updated;
     }
 
     /**
