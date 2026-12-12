@@ -43,7 +43,7 @@ class TerminController extends Controller
         }
 
         return $this->successResponse(
-            $this->terminService->listForProject($proyek),
+            $this->terminService->listForProject($proyek, $user->isProjectManager()),
             'Daftar termin berhasil dimuat.'
         );
     }
@@ -66,7 +66,7 @@ class TerminController extends Controller
         }
 
         return $this->successResponse(
-            $this->terminService->checklist($termin),
+            $this->terminService->checklist($termin, $user->isProjectManager()),
             'Checklist dokumen termin berhasil dimuat.'
         );
     }
@@ -102,7 +102,7 @@ class TerminController extends Controller
         );
 
         return $this->successResponse(
-            ['dokumen' => $dokumen, 'checklist' => $this->terminService->checklist($termin)],
+            ['dokumen' => $dokumen, 'checklist' => $this->terminService->checklist($termin, $user->isProjectManager())],
             'Dokumen termin berhasil diunggah.',
             201
         );
