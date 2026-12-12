@@ -1059,7 +1059,16 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       )}
 
       {/* SUB-HALAMAN 2: REQUEST MATERIAL (TANPA HARGA SAMA SEKALI) */}
-      {featureView === 'material' && (
+      {featureView === 'material' && !siapKeuangan && (
+        <div className="flex min-h-[36vh] flex-col items-center justify-center px-4 py-10 text-center">
+          <Lock className="mb-3 h-14 w-14 text-slate-400" strokeWidth={1.75} />
+          <h3 className="text-base font-bold text-slate-900">Pengajuan Material Terkunci</h3>
+          <p className="mt-1.5 max-w-md text-xs text-slate-500">
+            Menunggu tim Keuangan melengkapi nilai kontrak, pagu RAB, dan jadwal termin proyek ini.
+          </p>
+        </div>
+      )}
+      {featureView === 'material' && siapKeuangan && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1160,7 +1169,16 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       )}
 
       {/* SUB-HALAMAN 3: AJUAN TERMIN & CHECKLIST */}
-      {featureView === 'termin' && checklist && (
+      {featureView === 'termin' && !siapKeuangan && (
+        <div className="flex min-h-[36vh] flex-col items-center justify-center px-4 py-10 text-center">
+          <Lock className="mb-3 h-14 w-14 text-slate-400" strokeWidth={1.75} />
+          <h3 className="text-base font-bold text-slate-900">Berkas Termin Terkunci</h3>
+          <p className="mt-1.5 max-w-md text-xs text-slate-500">
+            Menunggu tim Keuangan melengkapi nilai kontrak, pagu RAB, dan jadwal termin proyek ini.
+          </p>
+        </div>
+      )}
+      {featureView === 'termin' && siapKeuangan && checklist && (
         <div className="space-y-5 rounded-2xl border border-gray-100 bg-white p-5 text-xs shadow-sm sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
             <div>
