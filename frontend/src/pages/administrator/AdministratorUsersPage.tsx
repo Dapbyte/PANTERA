@@ -65,6 +65,15 @@ const ROLE_OPTIONS: Array<{ value: UserRole; label: string }> = [
   { value: 'Administrator', label: 'Administrator' },
 ];
 
+const generateTemporaryPassword = (length = 10): string => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let result = '';
+  for (let i = 0; i < length; i += 1) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+};
+
 export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ currentUserId }) => {
   const queryClient = useQueryClient();
   const { confirm, showToast } = useUiFeedback();
@@ -306,6 +315,38 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
     }
   };
 
+  const handleResetPassword = async (u: User) => {
+    const ok = await confirm({
+      title: 'Reset Password Pengguna',
+      message: `Buat password sementara baru untuk ${u.nama} (${u.email})? Pengguna wajib mengganti password pada saat login berikutnya.`,
+      confirmLabel: 'Ya, Reset Password',
+      cancelLabel: 'Batal',
+      variant: 'primary',
+    });
+    if (!ok) return;
+
+    const temporaryPassword = generateTemporaryPassword(10);
+    try {
+      await userService.updateUser(u.id_pengguna, { password: temporaryPassword });
+      setCreatedCredential({
+        ...(u as CreateUserResponseData),
+        temporary_password: temporaryPassword,
+      });
+      setCopiedCred(false);
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await triggerSyncNow();
+      showToast({
+        type: 'success',
+        message: `Password sementara baru untuk ${u.nama} berhasil dibuat.`,
+      });
+    } catch (err: unknown) {
+      showToast({
+        type: 'error',
+        message: extractApiError(err, 'Gagal mereset password pengguna.'),
+      });
+    }
+  };
+
   const toggleExpandPm = (idPengguna: number) => {
     setExpandedPmIds((prev) => ({ ...prev, [idPengguna]: !prev[idPengguna] }));
   };
@@ -374,6 +415,14 @@ export const AdministratorUsersPage: React.FC<AdministratorUsersPageProps> = ({ 
     ];
 
     if (u.id_pengguna !== currentUserId) {
+      items.push({
+        key: 'reset-password',
+        label: 'Reset Password',
+        icon: <KeyRound className="h-4 w-4" />,
+        variant: 'warning',
+        onClick: () => void handleResetPassword(u),
+      });
+
       items.push({
         key: 'toggle-status',
         label: u.status_aktif ? 'Nonaktifkan' : 'Aktifkan',
