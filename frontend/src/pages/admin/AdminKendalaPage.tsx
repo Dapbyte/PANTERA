@@ -15,7 +15,7 @@ import {
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatTanggal } from '../../lib/formatters';
-import { validateImageFiles } from '../../lib/fileValidation';
+import { prepareUploadImages, validateImageFiles } from '../../lib/fileValidation';
 import {
   FeedPhotoCollage,
   MultiPhotoPicker,
@@ -151,9 +151,10 @@ export const AdminKendalaPage: React.FC = () => {
     setSubmitting(true);
     setError(null);
 
-    const totalBytes = fotos.reduce((acc, f) => acc + f.size, 0);
-    const previewUrls = fotos.map((f) => URL.createObjectURL(f));
-    if (fotos.length > 0) {
+    const preparedFotos = await prepareUploadImages(fotos);
+    const totalBytes = preparedFotos.reduce((acc, f) => acc + f.size, 0);
+    const previewUrls = preparedFotos.map((f) => URL.createObjectURL(f));
+    if (preparedFotos.length > 0) {
       setUploadingKendala({
         judul: judulKendala.trim(),
         deskripsi: deskripsi.trim(),
@@ -183,7 +184,7 @@ export const AdminKendalaPage: React.FC = () => {
           deskripsi_kendala: deskripsi.trim(),
           estimasi_hari_tertunda: estimasiHari,
           penanggung_jawab: currentUser?.nama || undefined,
-          fotos,
+          fotos: preparedFotos,
         },
         (progress) => {
           setUploadingKendala((prev) => (prev ? { ...prev, progress } : prev));

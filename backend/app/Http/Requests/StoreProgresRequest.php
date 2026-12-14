@@ -19,9 +19,9 @@ class StoreProgresRequest extends FormRequest
             'tanggal_lapor' => ['nullable', 'date', 'before_or_equal:today'],
             'persentase_realisasi' => ['required', 'numeric', 'between:0,100'],
             'deskripsi_pekerjaan' => ['required', 'string', 'max:2000'],
-            'foto' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:10240'],
+            'foto' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:51200'],
             'fotos' => ['nullable', 'array', 'max:10'],
-            'fotos.*' => ['file', 'mimes:jpg,jpeg,png', 'max:10240'],
+            'fotos.*' => ['file', 'mimes:jpg,jpeg,png', 'max:51200'],
         ];
     }
 
@@ -35,12 +35,12 @@ class StoreProgresRequest extends FormRequest
             'persentase_realisasi.between' => 'Persentase capaian harus antara 0 sampai 100.',
             'deskripsi_pekerjaan.required' => 'Deskripsi pekerjaan wajib diisi.',
             'foto.mimes' => 'Format foto harus berupa JPG, JPEG, atau PNG.',
-            'foto.max' => 'Ukuran foto melebihi batas maksimal 10 MB.',
-            'foto.uploaded' => 'Ukuran foto melebihi batas maksimal 10 MB.',
+            'foto.max' => 'Ukuran foto melebihi batas maksimal 50 MB.',
+            'foto.uploaded' => 'Foto gagal diunggah ke server.',
             'fotos.max' => 'Maksimal 10 foto yang dapat diunggah sekaligus.',
             'fotos.*.mimes' => 'Semua foto harus berformat JPG, JPEG, atau PNG.',
-            'fotos.*.max' => 'Ukuran setiap foto melebihi batas maksimal 10 MB.',
-            'fotos.*.uploaded' => 'Ukuran setiap foto melebihi batas maksimal 10 MB.',
+            'fotos.*.max' => 'Ukuran setiap foto melebihi batas maksimal 50 MB.',
+            'fotos.*.uploaded' => 'Salah satu foto gagal diunggah ke server.',
         ];
     }
 }

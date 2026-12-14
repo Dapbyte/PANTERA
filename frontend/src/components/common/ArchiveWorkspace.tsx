@@ -15,6 +15,7 @@ import {
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatTanggal } from '../../lib/formatters';
+import { prepareUploadFile } from '../../lib/fileValidation';
 import {
   DESKTOP_BUTTON_SPRING,
   DESKTOP_SPRING,
@@ -586,7 +587,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
     }
   };
 
-  const handlePickedFile = (file: File | null) => {
+  const handlePickedFile = async (file: File | null) => {
     if (!file) return;
     const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
     const extOk = /\.(pdf|jpe?g|png)$/i.test(file.name);
@@ -597,14 +598,8 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
       }));
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        file: 'Ukuran file melebihi batas maksimal 10 MB.',
-      }));
-      return;
-    }
-    setFormFile(file);
+    const prepared = await prepareUploadFile(file);
+    setFormFile(prepared);
     setFieldErrors((prev) => ({ ...prev, file: undefined }));
   };
 
@@ -2454,7 +2449,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
               {formTipe !== 'Fisik' ? (
                 <div>
                   <label className="mb-1 block font-semibold text-gray-700">
-                    Unggah Salinan Digital (Wajib — PDF / JPG / PNG, maks. 10 MB)
+                    Unggah Salinan Digital (Wajib — PDF / JPG / PNG, otomatis dikompres jika &gt; 10 MB)
                   </label>
                   {formFile ? (
                     <UploadedArchiveFileCard
@@ -2487,7 +2482,7 @@ export const ArchiveWorkspace: React.FC<ArchiveWorkspaceProps> = ({
                         Tarik &amp; lepas file ke sini, atau klik untuk memilih berkas
                       </span>
                       <span className="text-[10px] text-gray-400">
-                        PDF, JPG, JPEG, atau PNG (maks. 10 MB)
+                        PDF, JPG, JPEG, atau PNG (otomatis dikompres jika &gt; 10 MB)
                       </span>
                       <input
                         type="file"

@@ -19,7 +19,12 @@ import {
 } from '../../services';
 import { extractApiError } from '../../lib/api';
 import { formatSatuan, formatTanggal } from '../../lib/formatters';
-import { validateDocumentFile, validateImageFiles } from '../../lib/fileValidation';
+import {
+  prepareUploadFile,
+  prepareUploadImages,
+  validateDocumentFile,
+  validateImageFiles,
+} from '../../lib/fileValidation';
 import { EarlyWarningStatusBanner } from '../../components/common/EarlyWarningVisuals';
 import {
   CancelProjectModal,
@@ -357,9 +362,10 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
     setSubmittingProgres(true);
     setError(null);
 
-    const totalBytes = fotosProgres.reduce((acc, f) => acc + f.size, 0);
-    const previewUrls = fotosProgres.map((f) => URL.createObjectURL(f));
-    if (fotosProgres.length > 0) {
+    const preparedFotos = await prepareUploadImages(fotosProgres);
+    const totalBytes = preparedFotos.reduce((acc, f) => acc + f.size, 0);
+    const previewUrls = preparedFotos.map((f) => URL.createObjectURL(f));
+    if (preparedFotos.length > 0) {
       setUploadingProgres({
         tanggal: tanggalLapor,
         capaian,
@@ -378,7 +384,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
           tanggal_lapor: tanggalLapor,
           persentase_realisasi: capaian,
           deskripsi_pekerjaan: deskripsi.trim(),
-          fotos: fotosProgres,
+          fotos: preparedFotos,
         },
         (progress) => {
           setUploadingProgres((prev) => (prev ? { ...prev, progress } : prev));
@@ -410,11 +416,12 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
       setError(fileErr);
       return;
     }
+    const preparedFile = await prepareUploadFile(file);
     setBusyDocType(jenisDokumen);
     setTerminUploadProgress({
       jenisDokumen,
-      fileName: file.name,
-      progress: { loaded: 0, total: file.size, remainingBytes: file.size, percent: 0 },
+      fileName: preparedFile.name,
+      progress: { loaded: 0, total: preparedFile.size, remainingBytes: preparedFile.size, percent: 0 },
     });
     setError(null);
     try {
@@ -422,7 +429,7 @@ export const AdminProyekDetailPage: React.FC<AdminProyekDetailPageProps> = ({
         selectedTerminId,
         {
           jenis_dokumen: jenisDokumen,
-          file_dokumen: file,
+          file_dokumen: preparedFile,
         },
         (progress) => {
           setTerminUploadProgress((prev) => (prev ? { ...prev, progress } : prev));
