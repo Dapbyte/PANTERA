@@ -19,38 +19,40 @@ describe('LoginPage', () => {
     vi.clearAllMocks();
   });
 
-  it('fills credentials from demo hint and submits email login via authService', async () => {
+  it('submits manual email and password login via authService', async () => {
     const mockUser: User = {
       id_pengguna: 1,
-      nama: 'Daniel Sipahutar',
-      email: 'direktur@pantera.id',
-      peran: 'Direktur',
+      nama: 'Administrator Sistem',
+      email: 'admin@pantera.id',
+      peran: 'Administrator',
       status_aktif: true,
       must_change_password: false,
       lokasi_tugas: null,
       nomor_kontak: null,
-      divisi: 'Direksi',
+      divisi: 'TI & Administrasi Sistem',
     };
 
     vi.mocked(authService.login).mockResolvedValueOnce({
       token: 'fake-token',
-      peran: 'Direktur',
+      peran: 'Administrator',
       user: mockUser,
     });
 
     const onLoginSuccess = vi.fn();
     render(<LoginPage onLoginSuccess={onLoginSuccess} />);
 
-    // Klik shortcut akun seeder Direktur
-    fireEvent.click(screen.getByText('direktur@pantera.id'));
-    expect(screen.getByLabelText('Email Perusahaan')).toHaveValue('direktur@pantera.id');
-
+    fireEvent.change(screen.getByLabelText('Email Perusahaan'), {
+      target: { value: 'admin@pantera.id' },
+    });
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'beliayam1kg' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Masuk ke Dashboard/i }));
 
     await waitFor(() => {
       expect(authService.login).toHaveBeenCalledWith({
-        email: 'direktur@pantera.id',
-        password: 'password123',
+        email: 'admin@pantera.id',
+        password: 'beliayam1kg',
       });
       expect(onLoginSuccess).toHaveBeenCalledWith(mockUser);
     });
@@ -86,14 +88,13 @@ describe('LoginPage', () => {
     });
   });
 
-  it('renders 4 refactored roles without legacy Sekretaris or Admin Lapangan text', () => {
+  it('does not render demo account shortcuts or demo credentials', () => {
     render(<LoginPage onLoginSuccess={vi.fn()} />);
 
-    expect(screen.getByText('admin@pantera.id')).toBeInTheDocument();
-    expect(screen.getByText('direktur@pantera.id')).toBeInTheDocument();
-    expect(screen.getByText('keuangan@pantera.id')).toBeInTheDocument();
-    expect(screen.getByText('pm@pantera.id')).toBeInTheDocument();
-    expect(screen.queryByText(/Sekretaris/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Admin Lapangan/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Atau isi akun demo/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('admin@pantera.id')).not.toBeInTheDocument();
+    expect(screen.queryByText('direktur@pantera.id')).not.toBeInTheDocument();
+    expect(screen.queryByText('keuangan@pantera.id')).not.toBeInTheDocument();
+    expect(screen.queryByText('pm@pantera.id')).not.toBeInTheDocument();
   });
 });
