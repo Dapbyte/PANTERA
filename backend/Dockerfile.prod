@@ -2,6 +2,7 @@ FROM php:8.5.12-cli-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
+    ghostscript \
     git \
     unzip \
     libzip-dev \
@@ -18,8 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN { \
-    echo "upload_max_filesize=20M"; \
-    echo "post_max_size=25M"; \
+    echo "upload_max_filesize=50M"; \
+    echo "post_max_size=55M"; \
     echo "memory_limit=256M"; \
 } > /usr/local/etc/php/conf.d/uploads.ini
 

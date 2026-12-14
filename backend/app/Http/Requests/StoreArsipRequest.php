@@ -35,8 +35,8 @@ class StoreArsipRequest extends FormRequest
             'tanggal_arsip' => ['required', 'date_format:Y-m-d', 'after_or_equal:1990-01-01', 'before_or_equal:2100-12-31'],
             'tipe_penyimpanan' => ['required', 'in:Fisik,Digital,Hibrida'],
 
-            // File digital wajib untuk tipe Digital Murni dan Hibrida (ARS-10)
-            'file_dokumen' => ['required_if:tipe_penyimpanan,Digital,Hibrida', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            // File digital wajib untuk tipe Digital Murni dan Hibrida (ARS-10); batas 50 MB sebelum kompresi server
+            'file_dokumen' => ['required_if:tipe_penyimpanan,Digital,Hibrida', 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:51200'],
 
             // Koordinat fisik (wajib jika Fisik atau Hibrida)
             'nomor_binder' => ['required_if:tipe_penyimpanan,Fisik,Hibrida', 'nullable', 'string', 'max:255'],
@@ -80,8 +80,8 @@ class StoreArsipRequest extends FormRequest
             'ruang_simpan.required_if' => 'Ruang simpan wajib diisi untuk arsip Fisik atau Hibrida.',
             'file_dokumen.required_if' => 'Berkas digital wajib diunggah untuk arsip bertipe Digital atau Hibrida.',
             'file_dokumen.mimes' => 'Format file dokumen harus berupa PDF, JPG, JPEG, atau PNG.',
-            'file_dokumen.max' => 'Ukuran file melebihi batas maksimal 10 MB.',
-            'file_dokumen.uploaded' => 'Ukuran file melebihi batas maksimal 10 MB.',
+            'file_dokumen.max' => 'Ukuran file melebihi batas maksimal 50 MB.',
+            'file_dokumen.uploaded' => 'Berkas gagal diunggah ke server.',
         ];
     }
 }

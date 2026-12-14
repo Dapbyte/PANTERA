@@ -14,13 +14,20 @@ class PersistentFileService
 {
     /**
      * Simpan UploadedFile ke folder target pada disk public dan database.
+     * Berkas di atas 10 MB otomatis dikompres di server sebelum disimpan.
      */
     public function storeUploadedFile(UploadedFile $file, string $directory): string
     {
         $path = $file->store($directory, 'public');
-        $raw = Storage::disk('public')->get($path);
+        $disk = Storage::disk('public');
+        $absolutePath = $disk->path($path);
+        $mime = $file->getMimeType() ?: 'application/octet-stream';
+
+        $this->compressIfLarge($absolutePath, $mime);
+
+        $raw = $disk->get($path);
         if (is_string($raw)) {
-            $this->persistBinary($path, $raw, $file->getMimeType() ?: 'application/octet-stream');
+            $this->persistBinary($path, $raw, $mime);
         }
 
         return $path;
@@ -87,6 +94,118 @@ class PersistentFileService
         }
 
         DB::table('stored_files')->where('path', $path)->delete();
+    }
+
+    private function compressIfLarge(string $absolutePath, string $mimeType): void
+    {
+        // TiDB Cloud Serverless membatasi ukuran entri baris 6 MB;
+        // base64 dari 4 MB biner ~5,3 MB sehingga aman tersimpan di stored_files.
+        $thresholdBytes = 4 * 1024 * 1024;
+        if (! is_file($absolutePath) || (filesize($absolutePath) ?: 0) <= $thresholdBytes) {
+            return;
+        }
+
+        $ext = strtolower(pathinfo($absolutePath, PATHINFO_EXTENSION));
+        if ($ext === 'pdf' || $mimeType === 'application/pdf') {
+            $this->compressPdf($absolutePath, $thresholdBytes);
+
+            return;
+        }
+
+        if (in_array($ext, ['jpg', 'jpeg', 'png'], true) || str_starts_with($mimeType, 'image/')) {
+            $this->compressImage($absolutePath, $ext);
+        }
+    }
+
+    private function compressPdf(string $absolutePath, int $targetBytes): void
+    {
+        $gsBin = trim((string) @shell_exec('command -v gs 2>/dev/null'));
+        if ($gsBin === '') {
+            return;
+        }
+
+        foreach (['/ebook', '/screen'] as $preset) {
+            $tmpPath = $absolutePath.'.compressed.pdf';
+            $cmd = sprintf(
+                '%s -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 -dPDFSETTINGS=%s -dNOPAUSE -dQUIET -dBATCH -sOutputFile=%s %s 2>/dev/null',
+                escapeshellcmd($gsBin),
+                $preset,
+                escapeshellarg($tmpPath),
+                escapeshellarg($absolutePath)
+            );
+            @exec($cmd, $out, $code);
+
+            if ($code === 0 && is_file($tmpPath)) {
+                $origSize = filesize($absolutePath) ?: 0;
+                $newSize = filesize($tmpPath) ?: 0;
+                if ($newSize > 0 && $newSize < $origSize) {
+                    @rename($tmpPath, $absolutePath);
+                    if ($newSize <= $targetBytes) {
+                        return;
+                    }
+                } else {
+                    @unlink($tmpPath);
+                }
+            } elseif (is_file($tmpPath)) {
+                @unlink($tmpPath);
+            }
+        }
+    }
+
+    private function compressImage(string $absolutePath, string $ext): void
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+            return;
+        }
+
+        $raw = @file_get_contents($absolutePath);
+        if (! is_string($raw) || $raw === '') {
+            return;
+        }
+
+        $src = @imagecreatefromstring($raw);
+        if (! $src) {
+            return;
+        }
+
+        $width = imagesx($src);
+        $height = imagesy($src);
+        $maxDim = 2400;
+        $target = $src;
+
+        if ($width > $maxDim || $height > $maxDim) {
+            $ratio = min($maxDim / $width, $maxDim / $height);
+            $newW = max(1, (int) round($width * $ratio));
+            $newH = max(1, (int) round($height * $ratio));
+            $resized = imagecreatetruecolor($newW, $newH);
+            if ($resized) {
+                imagecopyresampled($resized, $src, 0, 0, 0, 0, $newW, $newH, $width, $height);
+                $target = $resized;
+            }
+        }
+
+        $tmpPath = $absolutePath.'.tmp';
+        if ($ext === 'png' && function_exists('imagepng')) {
+            @imagepng($target, $tmpPath, 9);
+        } else {
+            @imagejpeg($target, $tmpPath, 80);
+        }
+
+        if ($target !== $src) {
+            imagedestroy($target);
+        }
+        imagedestroy($src);
+
+        if (is_file($tmpPath)) {
+            $origSize = filesize($absolutePath) ?: 0;
+            $newSize = filesize($tmpPath) ?: 0;
+            if ($newSize > 0 && $newSize < $origSize) {
+                @rename($tmpPath, $absolutePath);
+
+                return;
+            }
+            @unlink($tmpPath);
+        }
     }
 
     private function persistBinary(string $path, string $rawBytes, string $mimeType): void
