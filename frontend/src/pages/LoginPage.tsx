@@ -11,13 +11,6 @@ interface LoginPageProps {
   onLoginSuccess: (user: User) => void;
 }
 
-const demoHints = [
-  { role: 'Administrator', email: 'admin@pantera.id', password: 'password123' },
-  { role: 'Direktur', email: 'direktur@pantera.id', password: 'password123' },
-  { role: 'Keuangan', email: 'keuangan@pantera.id', password: 'password123' },
-  { role: 'Project Manager', email: 'pm@pantera.id', password: 'password123' },
-];
-
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -25,7 +18,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const {
     register,
     handleSubmit,
-    reset,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
@@ -47,11 +39,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         setServerError(extractApiError(err, 'Email atau password salah. Periksa kembali akun Anda.'));
       }
     }
-  };
-
-  const fillCredentials = (hint: (typeof demoHints)[number]) => {
-    reset({ email: hint.email, password: hint.password });
-    setServerError(null);
   };
 
   return (
@@ -82,11 +69,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
 
           <p className="mt-2 text-sm font-semibold text-white/95 sm:text-base">
             Pemantauan Arsip, Termin &amp; Risiko Proyek
-          </p>
-
-          <p className="mt-3 hidden max-w-md text-sm leading-relaxed text-white/80 sm:block">
-            Platform operasional terpadu PT. Djasipa Mitra Perkasa untuk pengajuan material,
-            progres fisik lapangan, early warning Kurva S, penagihan SP2D, dan arsip hibrida.
           </p>
 
           <div className="mt-8 hidden items-center gap-3 rounded-2xl border border-white/20 bg-white/10 px-4 py-2.5 backdrop-blur-sm lg:inline-flex">
@@ -205,28 +187,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                 )}
               </button>
             </form>
-
-            <div className="my-6 flex items-center gap-3">
-              <div className="h-px flex-1 bg-slate-200" />
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Atau isi akun demo
-              </span>
-              <div className="h-px flex-1 bg-slate-200" />
-            </div>
-
-            <div className="space-y-2">
-              {demoHints.map((hint) => (
-                <button
-                  key={hint.email}
-                  type="button"
-                  onClick={() => fillCredentials(hint)}
-                  className="flex w-full items-center justify-between gap-2 rounded-full border border-slate-200/80 bg-slate-50/80 px-4 py-2.5 text-left text-[11px] text-slate-600 transition hover:border-[#245EDF]/40 hover:bg-blue-50/60 hover:text-slate-900"
-                >
-                  <span className="truncate font-semibold text-slate-700">{hint.role}</span>
-                  <span className="shrink-0 font-mono text-slate-400">{hint.email}</span>
-                </button>
-              ))}
-            </div>
 
             <div className="mt-6 flex items-center justify-center gap-1.5 border-t border-slate-100 pt-4 text-[11px] text-slate-400">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#245EDF]" />

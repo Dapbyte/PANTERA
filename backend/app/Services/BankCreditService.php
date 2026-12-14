@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\FasilitasKredit;
 use App\Models\Proyek;
+use App\Models\TransaksiPembelian;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
 class BankCreditService
@@ -100,8 +102,15 @@ class BankCreditService
      */
     public function generatePerformanceReport(Proyek $proyek): array
     {
+        $direktur = User::query()
+            ->where('peran', 'Direktur')
+            ->where('status_aktif', true)
+            ->orderBy('id_pengguna')
+            ->first(['nama']);
+
         return [
             'generated_at' => now()->toIso8601String(),
+            'nama_direktur' => $direktur?->nama,
             'proyek_detail' => $this->projectService->getProjectDetail((int) $proyek->id_proyek),
             'early_warning' => $this->earlyWarningService->analyze($proyek),
             'riwayat_progres' => $this->progressService->listForProject($proyek),
@@ -110,6 +119,21 @@ class BankCreditService
                 ->with('pencatat:id_pengguna,nama')
                 ->latest('id_kredit')
                 ->get(),
+            'transaksi_pembelian' => TransaksiPembelian::where('id_proyek', $proyek->id_proyek)
+                ->orderBy('tanggal_po')
+                ->orderBy('id_transaksi')
+                ->get([
+                    'id_transaksi',
+                    'no_po',
+                    'id_request',
+                    'id_proyek',
+                    'id_direktur',
+                    'id_arsip_ref',
+                    'tanggal_po',
+                    'total_nominal',
+                    'status_po',
+                    'catatan',
+                ]),
         ];
     }
 }

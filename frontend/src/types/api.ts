@@ -911,11 +911,13 @@ export interface BankCreditFilters {
 
 export interface PerformanceReport {
   generated_at: string;
+  nama_direktur?: string | null;
   proyek_detail: ProjectDetailResponse;
   early_warning: EarlyWarningAnalysis;
   riwayat_progres: ProgresFisik[];
   riwayat_kendala: KendalaLapangan[];
   fasilitas_kredit: FasilitasKredit[];
+  transaksi_pembelian?: TransaksiPembelian[];
 }
 
 // ==========================================
